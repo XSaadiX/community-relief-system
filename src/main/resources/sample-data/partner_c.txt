@@ -1,0 +1,2 @@
+PART-03|HYGIENE|HIGH|22|ITM-SOAP|44|Neighborhood clinic sanitation pack
+PART-03|HYGIENE|MEDIUM|15|ITM-FIRSTAID|15|Volunteer station restock

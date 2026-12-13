@@ -1,0 +1,3 @@
+partner_id,category,urgency,households,item_or_kit,qty,notes
+PART-01,FOOD,HIGH,30,KIT-FOOD-FAM,20,Halal dry food parcels (fictional)
+PART-01,FOOD,MEDIUM,12,ITM-WATER,24,Community center replenishment
