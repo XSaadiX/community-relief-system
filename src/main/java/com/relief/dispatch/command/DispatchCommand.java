@@ -1,0 +1,23 @@
+package com.relief.dispatch.command;
+
+import java.time.LocalDateTime;
+
+/**
+ * GoF Pattern #9 — Command (Behavioral, GoF p. 233)
+ * Participant: Command
+ * Owned by Member 5.
+ *
+ * TODO(Member-5): Implement ConcreteCommands + DispatchCommandInvoker:
+ *  - AssignVolunteerCommand
+ *  - SchedulePickupCommand
+ *  - StartTransitCommand
+ *  - ConfirmHandoffCommand
+ *  - CancelDispatchCommand
+ *  - RetryDispatchCommand
+ */
+public interface DispatchCommand {
+    void execute();
+    void undo();
+    String getAuditSummary();
+    LocalDateTime getExecutedAt();
+}

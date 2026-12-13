@@ -1,0 +1,93 @@
+package com.relief;
+
+import com.relief.facade.ReliefCoordinatorFacade;
+import com.relief.shared.model.UserAccount;
+import com.relief.ui.tabs.*;
+import javafx.application.Application;
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Scene;
+import javafx.scene.control.*;
+import javafx.scene.layout.*;
+import javafx.stage.Stage;
+
+/**
+ * Main JavaFX Application Shell (Owned by Member 1).
+ * Hosts the fictional-data disclaimer banner, active-role switcher, and 6 isolated member tabs.
+ */
+public class MainApp extends Application {
+
+    private final ReliefCoordinatorFacade facade = new ReliefCoordinatorFacade();
+
+    public static void launchApp(String[] args) {
+        launch(args);
+    }
+
+    @Override
+    public void start(Stage primaryStage) {
+        BorderPane root = new BorderPane();
+
+        // Top section: fictional prototype disclaimer + role switcher bar
+        VBox topContainer = new VBox();
+
+        Label disclaimer = new Label(
+                "SIMULATED PROTOTYPE — FICTIONAL DATA ONLY. Not a live emergency-response service.");
+        disclaimer.setMaxWidth(Double.MAX_VALUE);
+        disclaimer.setAlignment(Pos.CENTER);
+        disclaimer.setPadding(new Insets(6));
+        disclaimer.setStyle("-fx-background-color: #FEF3C7; -fx-text-fill: #92400E; -fx-font-weight: bold;");
+
+        HBox headerBar = new HBox(12);
+        headerBar.setAlignment(Pos.CENTER_LEFT);
+        headerBar.setPadding(new Insets(10, 14, 10, 14));
+        headerBar.setStyle("-fx-background-color: #0F172A;");
+
+        Label title = new Label("Community Relief Inventory & Volunteer Coordination System");
+        title.setStyle("-fx-text-fill: white; -fx-font-size: 15px; -fx-font-weight: bold;");
+
+        Region spacer = new Region();
+        HBox.setHgrow(spacer, Priority.ALWAYS);
+
+        Label roleLabel = new Label("Active User:");
+        roleLabel.setStyle("-fx-text-fill: #CBD5E1;");
+
+        ComboBox<UserAccount> userSelector = new ComboBox<>();
+        userSelector.getItems().addAll(facade.listAccounts());
+        userSelector.setValue(facade.getCurrentUser());
+
+        Label statusBadge = new Label("Role: " + facade.getCurrentUser().getRole());
+        statusBadge.setStyle("-fx-background-color: #1E293B; -fx-text-fill: #38BDF8; -fx-padding: 4 10 4 10; -fx-background-radius: 6;");
+
+        userSelector.setOnAction(e -> {
+            UserAccount selected = userSelector.getValue();
+            if (selected != null) {
+                facade.switchUser(selected.getUsername());
+                statusBadge.setText("Role: " + selected.getRole());
+            }
+        });
+
+        headerBar.getChildren().addAll(title, spacer, roleLabel, userSelector, statusBadge);
+        topContainer.getChildren().addAll(disclaimer, headerBar);
+        root.setTop(topContainer);
+
+        // Center: 6 isolated tabs (1 per team member — zero merge conflicts!)
+        TabPane tabPane = new TabPane();
+        tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
+
+        tabPane.getTabs().addAll(
+                new Tab("1. Accounts & Partners", new AccountsTabView(facade)),
+                new Tab("2. Inventory & Aid Kits", new InventoryTabView(facade)),
+                new Tab("3. Assistance Requests", new RequestsTabView(facade)),
+                new Tab("4. Allocation Policies", new AllocationTabView(facade)),
+                new Tab("5. Volunteer Dispatch", new DispatchTabView(facade)),
+                new Tab("6. Notifications & Reports", new ReportsTabView(facade))
+        );
+
+        root.setCenter(tabPane);
+
+        Scene scene = new Scene(root, 1180, 740);
+        primaryStage.setTitle("Community Relief Coordination System (GoF Design Patterns 2026)");
+        primaryStage.setScene(scene);
+        primaryStage.show();
+    }
+}
