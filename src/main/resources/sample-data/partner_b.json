@@ -1,0 +1,23 @@
+{
+  "agency": "Delta Youth Shelter Network (Fictional)",
+  "records": [
+    {
+      "orgCode": "PART-02",
+      "aidType": "SHELTER",
+      "priority": "CRITICAL",
+      "families": 18,
+      "sku": "ITM-BLANKET",
+      "units": 36,
+      "remarks": "Overnight cold weather shelter"
+    },
+    {
+      "orgCode": "PART-02",
+      "aidType": "SHELTER",
+      "priority": "HIGH",
+      "families": 10,
+      "sku": "ITM-TARP",
+      "units": 12,
+      "remarks": "Roof weatherproofing"
+    }
+  ]
+}
