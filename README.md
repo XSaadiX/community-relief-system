@@ -34,7 +34,7 @@ Every member owns **1 module**, **2 GoF patterns**, **1 isolated Java package**,
 
 | Member | Module & Tab | GoF Pattern #1 | GoF Pattern #2 | Owned Package & UI Tab | Personal Guide |
 |---|---|---|---|---|---|
-| **Member 1** *(Team Lead)* | Accounts, Partners, Roles & Shell | **Proxy** *(Structural, p. 207)* | **Facade** *(Structural, p. 185)* | `com.relief.auth`, `com.relief.facade`, `AccountsTabView` | [Member 1 Guide](docs/members/MEMBER_1_ACCOUNTS_AND_SHELL.md) |
+| **Member 1** | Accounts, Partners, Roles & Shell | **Proxy** *(Structural, p. 207)* | **Facade** *(Structural, p. 185)* | `com.relief.auth`, `com.relief.facade`, `AccountsTabView` | [Member 1 Guide](docs/members/MEMBER_1_ACCOUNTS_AND_SHELL.md) |
 | **Member 2** | Donations, Inventory & Aid Kits | **Composite** *(Structural, p. 163)* | **Builder** *(Creational, p. 97)* | `com.relief.inventory`, `InventoryTabView` | [Member 2 Guide](docs/members/MEMBER_2_INVENTORY_AND_KITS.md) |
 | **Member 3** | Assistance Requests & Verification | **Factory Method** *(Creational, p. 107)* | **Adapter** *(Structural, p. 139)* | `com.relief.requests`, `RequestsTabView` | [Member 3 Guide](docs/members/MEMBER_3_REQUESTS_AND_IMPORT.md) |
 | **Member 4** | Allocation & Reservation Policies | **Strategy** *(Behavioral, p. 315)* | **Memento** *(Behavioral, p. 283)* | `com.relief.allocation`, `AllocationTabView` | [Member 4 Guide](docs/members/MEMBER_4_ALLOCATION_AND_RESERVATIONS.md) |
