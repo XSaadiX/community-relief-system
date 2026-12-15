@@ -1,6 +1,7 @@
 
 package com.relief.notifications.chain;
 
+import com.relief.shared.enums.ShortageSeverity;
 import com.relief.shared.model.ShortageIncident;
 
 public class WarehouseSupervisorHandler extends ShortageEscalationHandler {
@@ -8,7 +9,6 @@ public class WarehouseSupervisorHandler extends ShortageEscalationHandler {
     @Override
     protected boolean canHandle(ShortageIncident incident) {
         return incident.getSeverity() == ShortageSeverity.LOW;
-               com.relief.shared.enums.ShortageSeverity.LOW;
     }
 
     @Override
