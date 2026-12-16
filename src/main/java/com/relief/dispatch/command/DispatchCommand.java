@@ -1,6 +1,8 @@
 package com.relief.dispatch.command;
 
+import com.relief.dispatch.DeliveryMission;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * GoF Pattern #9 — Command (Behavioral, GoF p. 233)
@@ -21,4 +23,5 @@ public interface DispatchCommand {
     void undo();
     String getAuditSummary();
     LocalDateTime getExecutedAt();
+    Optional<DeliveryMission> getTargetMission();
 }
