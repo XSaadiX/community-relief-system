@@ -4,12 +4,14 @@ import com.relief.inventory.composite.AidKit;
 import com.relief.inventory.composite.InventoryComponent;
 
 /**
- * GoF Pattern #4 — Builder (Creational, GoF p. 97)
+ * Builder Pattern (Creational, GoF p. 97)
  * Participant: Builder
- * Owned by Member 2.
  *
- * TODO(Member-2): Implement StandardAidKitBuilder (ConcreteBuilder) and AidKitDirector (Director)
- * with preset kit recipes (Family Food Kit, Emergency Hygiene Kit, Winter Shelter Bundle, Full Household Bundle).
+ * Declares the steps for building the Product (an AidKit) one part at a time.
+ *   - the with...() and addComponent() methods are the "buildPart" steps
+ *   - build() returns the finished Product (GoF calls this getResult())
+ *
+ * ConcreteBuilder: StandardAidKitBuilder.  Director: AidKitDirector.  Product: AidKit.
  */
 public interface AidKitBuilder {
     AidKitBuilder withId(String id);
