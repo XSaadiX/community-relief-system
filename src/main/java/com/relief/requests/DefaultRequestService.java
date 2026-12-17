@@ -1,6 +1,14 @@
 package com.relief.requests;
 
+import com.relief.requests.adapter.CsvPartnerAdapter;
+import com.relief.requests.adapter.JsonPartnerAdapter;
+import com.relief.requests.adapter.PartnerRequestImporter;
+import com.relief.requests.adapter.PipeFeedPartnerAdapter;
 import com.relief.requests.factory.AssistanceRequest;
+import com.relief.requests.factory.AssistanceRequestCreator;
+import com.relief.requests.factory.FoodRequestCreator;
+import com.relief.requests.factory.HygieneRequestCreator;
+import com.relief.requests.factory.ShelterRequestCreator;
 import com.relief.shared.contracts.ReliefEventPublisher;
 import com.relief.shared.contracts.RequestService;
 import com.relief.shared.enums.ReliefEventType;
@@ -16,17 +24,32 @@ import com.relief.shared.model.RequestSummary;
 import java.util.*;
 
 /**
- * Starter implementation for Module 3: Assistance Requests & Verification (Owned by Member 3).
- * Member 3 will plug in Food/Hygiene/Shelter ConcreteCreators (Factory Method) and CSV/JSON/PIPE Adapters (Adapter).
+ * Module 3: Assistance Requests & Verification (Owned by Member 3).
+ * Uses Factory Method (Food/Hygiene/Shelter creators) to build typed requests and
+ * Adapter (CSV/JSON/PIPE importers) to translate partner feeds into canonical RequestIntakeDTOs.
  */
 public class DefaultRequestService implements RequestService {
     private final Map<String, AssistanceRequest> requests = new LinkedHashMap<>();
     private final ReliefEventPublisher eventPublisher;
+    private final Map<RequestCategory, AssistanceRequestCreator> creators = new EnumMap<>(RequestCategory.class);
+    private final Map<String, PartnerRequestImporter> importers = new LinkedHashMap<>();
     private int sequence = 1;
 
     public DefaultRequestService(ReliefEventPublisher eventPublisher) {
         this.eventPublisher = eventPublisher;
+        // Factory Method: one ConcreteCreator per category
+        creators.put(RequestCategory.FOOD, new FoodRequestCreator());
+        creators.put(RequestCategory.HYGIENE, new HygieneRequestCreator());
+        creators.put(RequestCategory.SHELTER, new ShelterRequestCreator());
+        // Adapter: one adapter per external partner format
+        registerImporter(new CsvPartnerAdapter());
+        registerImporter(new JsonPartnerAdapter());
+        registerImporter(new PipeFeedPartnerAdapter());
         seedDemoRequests();
+    }
+
+    private void registerImporter(PartnerRequestImporter importer) {
+        importers.put(importer.getSupportedFormat().toUpperCase(), importer);
     }
 
     private void seedDemoRequests() {
@@ -51,17 +74,13 @@ public class DefaultRequestService implements RequestService {
         if (dto.requestedQuantity() <= 0) {
             throw new ValidationException("Requested quantity must be positive.");
         }
-        String id = String.format("REQ-%03d", sequence++);
-        // TODO(Member-3): Delegate creation to FoodRequestCreator / HygieneRequestCreator / ShelterRequestCreator!
-        AssistanceRequest req = new AssistanceRequest(
-                id, dto.partnerId(), dto.category(), dto.urgency(),
-                dto.householdCount(), dto.itemOrKitId(), dto.requestedQuantity(), dto.specialNotes()) {
-            @Override
-            public void validateCategoryRules() {
-                // Starter stub — Member 3 replaces with concrete subclasses!
-            }
-        };
-        req.validateCategoryRules();
+        if (dto.category() == null || dto.urgency() == null) {
+            throw new ValidationException("Category and urgency are required.");
+        }
+        AssistanceRequestCreator creator = creators.get(dto.category());
+        String id = String.format("REQ-%03d", sequence);
+        AssistanceRequest req = creator.processIntake(id, dto); // Factory Method + validation
+        sequence++; // only consume an ID after the request passed validation
         requests.put(id, req);
         if (eventPublisher != null) {
             eventPublisher.publish(ReliefEvent.create(
@@ -73,9 +92,35 @@ public class DefaultRequestService implements RequestService {
 
     @Override
     public List<RequestSummary> importPartnerBatch(String format, String rawPayload) {
-        // TODO(Member-3): Dispatch to CsvPartnerAdapter, JsonPartnerAdapter, or PipeFeedPartnerAdapter!
-        throw new UnsupportedOperationException(
-                "TODO(Member-3): Wire PartnerRequestImporter adapters for format: " + format);
+        if (format == null || format.isBlank()) {
+            throw new ValidationException("Import format is required (CSV, JSON or PIPE).");
+        }
+        PartnerRequestImporter importer = importers.get(format.trim().toUpperCase());
+        if (importer == null) {
+            throw new ValidationException("Unsupported import format '" + format
+                    + "'. Supported formats: " + String.join(", ", importers.keySet()) + ".");
+        }
+        List<RequestIntakeDTO> dtos = importer.importRequests(rawPayload); // Adapter
+
+        // All-or-nothing: dry-run every row through its Factory Method first,
+        // so one bad row never leaves a half-imported batch behind.
+        for (int i = 0; i < dtos.size(); i++) {
+            RequestIntakeDTO dto = dtos.get(i);
+            if (dto.category() == null || dto.urgency() == null) {
+                throw new ValidationException("Row " + (i + 1) + ": category and urgency are required.");
+            }
+            try {
+                creators.get(dto.category()).processIntake("DRY-RUN", dto);
+            } catch (ValidationException e) {
+                throw new ValidationException("Import rejected at row " + (i + 1) + ": " + e.getMessage());
+            }
+        }
+
+        List<RequestSummary> created = new ArrayList<>();
+        for (RequestIntakeDTO dto : dtos) {
+            created.add(createAndSubmitRequest(dto));
+        }
+        return created;
     }
 
     @Override
