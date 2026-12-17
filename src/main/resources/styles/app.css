@@ -1,0 +1,103 @@
+.root {
+    -fx-font-family: "Segoe UI", "System", sans-serif;
+    -fx-font-size: 13px;
+    -fx-background-color: #F8FAFC;
+}
+
+.tab-pane .tab-header-area .tab-header-background {
+    -fx-background-color: #E2E8F0;
+}
+
+.tab-pane .tab {
+    -fx-background-color: #CBD5E1;
+    -fx-background-radius: 6 6 0 0;
+    -fx-padding: 6 14 6 14;
+}
+
+.tab-pane .tab:selected {
+    -fx-background-color: #FFFFFF;
+}
+
+.tab-pane .tab:selected .tab-label {
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.section-card {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 8;
+    -fx-background-radius: 8;
+    -fx-padding: 12;
+}
+
+.section-title {
+    -fx-font-size: 14px;
+    -fx-font-weight: bold;
+    -fx-text-fill: #0F172A;
+}
+
+.muted-label {
+    -fx-text-fill: #475569;
+    -fx-font-size: 12px;
+}
+
+.button {
+    -fx-background-color: #2563EB;
+    -fx-text-fill: #FFFFFF;
+    -fx-font-weight: bold;
+    -fx-background-radius: 6;
+    -fx-padding: 6 12 6 12;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: #1D4ED8;
+}
+
+.button.secondary-btn {
+    -fx-background-color: #475569;
+    -fx-text-fill: #FFFFFF;
+}
+
+.button.secondary-btn:hover {
+    -fx-background-color: #334155;
+}
+
+.button.warning-btn {
+    -fx-background-color: #D97706;
+    -fx-text-fill: #FFFFFF;
+}
+
+.button.warning-btn:hover {
+    -fx-background-color: #B45309;
+}
+
+.table-view {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #F1F5F9;
+}
+
+.table-view .column-header .label {
+    -fx-font-weight: bold;
+    -fx-text-fill: #1E293B;
+}
+
+.list-view {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 6;
+    -fx-background-radius: 6;
+}
+
+.text-field, .combo-box {
+    -fx-background-radius: 5;
+    -fx-border-color: #CBD5E1;
+    -fx-border-radius: 5;
+}

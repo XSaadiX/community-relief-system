@@ -20,6 +20,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.stage.Stage;
 
+import java.net.URL;
+
 /**
  * Main JavaFX Application Shell (Owned by Member 1).
  * Hosts the fictional-data disclaimer banner, active role switcher, and 6 isolated module tabs.
@@ -65,11 +67,14 @@ public class MainApp extends Application {
         Label statusBadge = new Label("Role: " + facade.getCurrentUser().getRole());
         statusBadge.setStyle("-fx-background-color: #1E293B; -fx-text-fill: #38BDF8; -fx-padding: 4 10 4 10; -fx-background-radius: 6;");
 
+        AccountsTabView accountsTab = new AccountsTabView(facade);
+
         userSelector.setOnAction(e -> {
             UserAccount selected = userSelector.getValue();
             if (selected != null && !selected.equals(facade.getCurrentUser())) {
                 facade.switchUser(selected.getUsername());
                 statusBadge.setText("Role: " + selected.getRole());
+                accountsTab.refresh();
             }
         });
 
@@ -95,7 +100,7 @@ public class MainApp extends Application {
         TabPane tabPane = new TabPane();
         tabPane.setTabClosingPolicy(TabPane.TabClosingPolicy.UNAVAILABLE);
         tabPane.getTabs().addAll(
-                new Tab("1. Accounts & Partners", new AccountsTabView(facade)),
+                new Tab("1. Accounts & Partners", accountsTab),
                 new Tab("2. Inventory & Aid Kits", new InventoryTabView(facade)),
                 new Tab("3. Assistance Requests", new RequestsTabView(facade)),
                 new Tab("4. Allocation Policies", new AllocationTabView(facade)),
@@ -105,6 +110,11 @@ public class MainApp extends Application {
         root.setCenter(tabPane);
 
         Scene scene = new Scene(root, 1180, 740);
+        URL cssUrl = getClass().getResource("/styles/app.css");
+        if (cssUrl != null) {
+            scene.getStylesheets().add(cssUrl.toExternalForm());
+        }
+
         primaryStage.setTitle("Community Relief Coordination System (GoF Design Patterns 2026)");
         primaryStage.setScene(scene);
         primaryStage.show();
