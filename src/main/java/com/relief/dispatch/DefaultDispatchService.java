@@ -43,6 +43,7 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public DeliverySummary assignVolunteer(String missionId, String volunteerId) {
+        requireText(volunteerId, "volunteerId");
         DeliveryMission m = getOrThrow(missionId);
         execute(new AssignVolunteerCommand(m, volunteerId));
         return m.toSummary();
@@ -50,6 +51,7 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public DeliverySummary schedulePickup(String missionId, LocalDateTime pickupTime) {
+        if (pickupTime == null) throw new ValidationException("pickupTime must not be null.");
         DeliveryMission m = getOrThrow(missionId);
         execute(new SchedulePickupCommand(m, pickupTime));
         return m.toSummary();
@@ -64,6 +66,7 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public DeliverySummary confirmHandoff(String missionId, String recipientSignature) {
+        requireText(recipientSignature, "recipientSignature");
         DeliveryMission m = getOrThrow(missionId);
         execute(new ConfirmHandoffCommand(m, recipientSignature));
         return m.toSummary();
@@ -71,6 +74,7 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public DeliverySummary reportDeliveryFailure(String missionId, String reason) {
+        requireText(reason, "reason");
         DeliveryMission m = getOrThrow(missionId);
         execute(new ReportDeliveryFailureCommand(m, reason));
         return m.toSummary();
@@ -78,6 +82,7 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public DeliverySummary cancelMission(String missionId, String reason) {
+        requireText(reason, "reason");
         DeliveryMission m = getOrThrow(missionId);
         execute(new CancelDispatchCommand(m, reason));
         return m.toSummary();
@@ -85,6 +90,7 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public DeliverySummary retryMission(String missionId, String reason) {
+        requireText(reason, "reason");
         DeliveryMission m = getOrThrow(missionId);
         execute(new RetryDispatchCommand(m, reason));
         return m.toSummary();
@@ -94,7 +100,7 @@ public class DefaultDispatchService implements DispatchService {
     public boolean undoLastCommand() {
         Optional<DeliveryMission> target = commandInvoker.peekLastMission();
         boolean undone = commandInvoker.undoLast();
-        if (undone) target.ifPresent(m -> recordAudit("Undid last dispatch action for " + m.getMissionId(), m.getPartnerId()));
+        if (undone) target.ifPresent(m -> publishEvent("Undid last dispatch action for " + m.getMissionId(), m.getPartnerId()));
         return undone;
     }
 
@@ -140,6 +146,10 @@ public class DefaultDispatchService implements DispatchService {
     private void recordAudit(String note, String partnerId) {
         String entry = LocalDateTime.now() + " | " + note;
         auditLog.add(entry);
+        publishEvent(note, partnerId);
+    }
+
+    private void publishEvent(String note, String partnerId) {
         if (eventPublisher != null) {
             eventPublisher.publish(ReliefEvent.create(ReliefEventType.DISPATCH_UPDATED, "DispatchService", partnerId, note));
         }
@@ -148,6 +158,12 @@ public class DefaultDispatchService implements DispatchService {
     private void execute(DispatchCommand command) {
         commandInvoker.executeCommand(command);
         DeliveryMission m = command.getTargetMission().orElseThrow();
-        recordAudit(command.getAuditSummary(), m.getPartnerId());
+        publishEvent(command.getAuditSummary(), m.getPartnerId());
+    }
+
+    private static void requireText(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new ValidationException(name + " must not be null or blank.");
+        }
     }
 }

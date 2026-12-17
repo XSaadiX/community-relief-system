@@ -1,9 +1,11 @@
 package com.relief.ui.tabs;
 
 import com.relief.facade.ReliefCoordinatorFacade;
+import com.relief.shared.enums.ReliefEventType;
 import com.relief.shared.model.DeliverySummary;
 import com.relief.shared.model.VolunteerProfile;
 import javafx.beans.property.ReadOnlyStringWrapper;
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
@@ -31,7 +33,7 @@ public class DispatchTabView extends VBox {
         Button assign = action("Assign Volunteer", () -> withMission(m -> facade.assignVolunteer(m, selectedVolunteer())));
         Button schedule = action("Schedule Pickup (+2h)", () -> withMission(m -> facade.schedulePickup(m, LocalDateTime.now().plusHours(2))));
         Button transit = action("Start Transit", () -> withMission(facade::startTransit));
-        Button handoff = action("Confirm Handoff", () -> withMission(m -> facade.confirmHandoff(m, "Recipient")));
+        Button handoff = action("Confirm Handoff", () -> withSignature((m, signature) -> facade.confirmHandoff(m, signature)));
         Button failure = action("Report Failure", () -> withReason((m, reason) -> facade.reportDeliveryFailure(m, reason)));
         Button retry = action("Retry Mission", () -> withReason((m, reason) -> facade.retryMission(m, reason)));
         Button cancel = action("Cancel Mission", () -> withReason((m, reason) -> facade.cancelMission(m, reason)));
@@ -46,6 +48,11 @@ public class DispatchTabView extends VBox {
         getChildren().addAll(header, actions, missionsLabel, missions, auditLabel, audit);
         VBox.setVgrow(missions, Priority.ALWAYS);
         missions.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
+        facade.getEventPublisher().subscribe(event -> {
+            if (event.type() == ReliefEventType.DISPATCH_UPDATED || event.type() == ReliefEventType.ACCOUNT_UPDATED) {
+                Platform.runLater(this::refresh);
+            }
+        });
         refresh();
     }
 
@@ -82,18 +89,50 @@ public class DispatchTabView extends VBox {
     private void withReason(MissionReasonAction operation) {
         String id = selectedMission();
         TextInputDialog dialog = new TextInputDialog(); dialog.setTitle("Dispatch note"); dialog.setHeaderText("Enter a reason or note");
-        dialog.showAndWait().ifPresent(reason -> { if (!reason.isBlank()) runAction(() -> operation.run(id, reason.trim())); });
+        dialog.showAndWait().ifPresent(reason -> {
+            if (reason.isBlank()) showWarning("A reason is required before this action can continue.");
+            else runAction(() -> operation.run(id, reason.trim()));
+        });
+    }
+    private void withSignature(MissionSignatureAction operation) {
+        String id = selectedMission();
+        TextInputDialog dialog = new TextInputDialog();
+        dialog.setTitle("Confirm handoff");
+        dialog.setHeaderText("Enter the recipient's signature");
+        dialog.showAndWait().ifPresent(signature -> {
+            if (signature.isBlank()) showWarning("A recipient signature is required to confirm handoff.");
+            else runAction(() -> operation.run(id, signature.trim()));
+        });
     }
     private void runAction(Runnable operation) {
         try { operation.run(); refresh(); }
         catch (RuntimeException ex) { Alert a = new Alert(Alert.AlertType.WARNING); a.setTitle("Dispatch action unavailable"); a.setHeaderText("The action could not be completed"); a.setContentText(ex.getMessage()); a.showAndWait(); refresh(); }
     }
     private void refresh() {
+        String selectedMissionId = missions.getSelectionModel().getSelectedItem() == null
+                ? null : missions.getSelectionModel().getSelectedItem().missionId();
+        String selectedVolunteerId = volunteers.getValue() == null ? null : volunteers.getValue().getId();
         missions.setItems(FXCollections.observableArrayList(facade.listDeliveryMissions()));
+        if (selectedMissionId != null) {
+            missions.getItems().stream().filter(m -> m.missionId().equals(selectedMissionId)).findFirst()
+                    .ifPresent(missions.getSelectionModel()::select);
+        }
         audit.setItems(FXCollections.observableArrayList(facade.getDispatchAuditLog()));
         volunteers.setItems(FXCollections.observableArrayList(facade.listVolunteers()));
+        if (selectedVolunteerId != null) {
+            volunteers.getItems().stream().filter(v -> v.getId().equals(selectedVolunteerId)).findFirst()
+                    .ifPresent(volunteers::setValue);
+        }
     }
     private void info(String message) { new Alert(Alert.AlertType.INFORMATION, message, ButtonType.OK).showAndWait(); }
+    private void showWarning(String message) {
+        Alert alert = new Alert(Alert.AlertType.WARNING);
+        alert.setTitle("Missing information");
+        alert.setHeaderText("Please complete the required field");
+        alert.setContentText(message);
+        alert.showAndWait();
+    }
     private String value(String v) { return v == null || v.isBlank() ? "—" : v; }
     @FunctionalInterface private interface MissionReasonAction { Object run(String missionId, String reason); }
+    @FunctionalInterface private interface MissionSignatureAction { Object run(String missionId, String signature); }
 }
