@@ -58,7 +58,7 @@ public class ReliefCoordinatorFacade {
         this.allocationService = new DefaultAllocationService(bus);
         this.dispatchService = new DefaultDispatchService(bus);
         ProtectedOperationGateway realGateway = new CoreOperationGateway();
-        this.accessProxy = new RoleAccessControlProxy(realGateway, authService);
+        this.accessProxy = new RoleAccessControlProxy(realGateway, authService, bus);
     }
 
     // --- Accounts, Partners & Volunteers (Module 1) ---
@@ -94,7 +94,15 @@ public class ReliefCoordinatorFacade {
             authService.updateVolunteerAvailability(volunteerId, available);
             return null;
         });
-    }
+    }  
+    public VolunteerProfile updateVolunteerZone(String volunteerId, String assignedZone) {
+    return accessProxy.executeAuthorized(Permission.MANAGE_ACCOUNTS, "updateVolunteerZone", () -> {
+        if (authService instanceof DefaultAuthService defaultAuth) {
+            return defaultAuth.updateVolunteerZone(volunteerId, assignedZone);
+        }
+        throw new UnsupportedOperationException("Volunteer zone updates require DefaultAuthService.");
+    });
+}
 
     // --- Donations, Inventory & Aid Kits (Module 2) ---
     public List<InventoryItemSummary> listInventory() { return inventoryService.listAllInventory(); }
