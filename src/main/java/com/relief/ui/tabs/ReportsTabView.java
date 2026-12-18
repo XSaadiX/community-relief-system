@@ -2,6 +2,8 @@
 package com.relief.ui.tabs;
 
 import com.relief.facade.ReliefCoordinatorFacade;
+import com.relief.notifications.DefaultNotificationReportService;
+import com.relief.shared.enums.ReliefEventType;
 import com.relief.shared.enums.ShortageSeverity;
 import com.relief.shared.model.ReliefEvent;
 import com.relief.shared.model.ShortageIncident;
@@ -12,17 +14,24 @@ import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
 public class ReportsTabView extends VBox {
 
     public ReportsTabView(ReliefCoordinatorFacade facade) {
 
-        setSpacing(12);
-        setPadding(new Insets(14));
+        setPadding(Insets.EMPTY);
+
+        VBox content = new VBox(12);
+        content.setPadding(new Insets(14));
+
+        DefaultNotificationReportService notificationService =
+                (DefaultNotificationReportService) facade.getNotificationReportService();
 
         Label header = new Label(
                 "Module 6: Notifications, Shortages & Reports"
@@ -54,7 +63,7 @@ public class ReportsTabView extends VBox {
                 showReport(reportArea, facade::getDeliveryOutcomesReport)
         );
 
-        // Load the first report
+        // Load the first report.
         showReport(reportArea, facade::getInventoryReport);
 
         // ================= OBSERVER EVENT FEED =================
@@ -68,17 +77,10 @@ public class ReportsTabView extends VBox {
         eventFeed.setPrefHeight(160);
         eventFeed.setPromptText("System events will appear here...");
 
-        // Display events that already exist
+        // Display events that already exist.
         for (ReliefEvent event : facade.getEventHistory()) {
             eventFeed.appendText(formatEvent(event) + "\n");
         }
-
-        // Subscribe to future events
-        facade.getEventPublisher().subscribe(event ->
-                Platform.runLater(() ->
-                        eventFeed.appendText(formatEvent(event) + "\n")
-                )
-        );
 
         // ================= PARTNER NOTIFICATIONS =================
 
@@ -92,17 +94,59 @@ public class ReportsTabView extends VBox {
 
         Button refreshPartnersBtn = new Button("Refresh Partner Notifications");
 
-        refreshPartnersBtn.setOnAction(e -> {
-            partnerArea.clear();
+        refreshPartnersBtn.setOnAction(e ->
+                refreshPartnerNotifications(partnerArea, facade)
+        );
 
-            for (String notification : facade.getPartnerNotifications()) {
-                partnerArea.appendText(notification + "\n");
-            }
+        // Load existing partner notifications on startup.
+        refreshPartnerNotifications(partnerArea, facade);
 
-            if (partnerArea.getText().isEmpty()) {
-                partnerArea.setText("No partner notifications yet.");
-            }
-        });
+        // ================= SHORTAGE ALERTS =================
+
+        Label shortageAlertsLabel = new Label("Shortage Alerts: 0");
+        shortageAlertsLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: bold;");
+
+        TextArea shortageAlertsArea = new TextArea();
+        shortageAlertsArea.setEditable(false);
+        shortageAlertsArea.setWrapText(true);
+        shortageAlertsArea.setPrefHeight(120);
+        shortageAlertsArea.setPromptText("Shortage alerts will appear here...");
+
+        // Load existing shortage alerts on startup.
+        refreshShortageAlerts(
+                shortageAlertsLabel,
+                shortageAlertsArea,
+                notificationService
+        );
+
+        // Subscribe to future events.
+        // Internal observers receive the event before this UI listener.
+        facade.getEventPublisher().subscribe(event ->
+                Platform.runLater(() -> {
+
+                    eventFeed.appendText(formatEvent(event) + "\n");
+
+                    // Update partner notifications only for partner events.
+                    if (event.partnerId() != null) {
+                        partnerArea.appendText(
+                                "[" + event.partnerId() + "] "
+                                        + event.type() + ": "
+                                        + event.message() + "\n"
+                        );
+                    }
+
+                    // Update shortage alerts for shortage-related events.
+                    if (event.type() == ReliefEventType.STOCK_LOW
+                            || event.type() == ReliefEventType.SHORTAGE_ESCALATED) {
+
+                        refreshShortageAlerts(
+                                shortageAlertsLabel,
+                                shortageAlertsArea,
+                                notificationService
+                        );
+                    }
+                })
+        );
 
         // ================= SHORTAGE ESCALATION =================
 
@@ -130,7 +174,9 @@ public class ReportsTabView extends VBox {
         shortageArea.setEditable(false);
         shortageArea.setWrapText(true);
         shortageArea.setPrefHeight(150);
-        shortageArea.setPromptText("Escalation result and trail will appear here...");
+        shortageArea.setPromptText(
+                "Escalation result and trail will appear here..."
+        );
 
         Button escalateBtn = new Button("Escalate Shortage");
 
@@ -174,17 +220,22 @@ public class ReportsTabView extends VBox {
                         severityBox.getValue()
                 );
 
-                // The Facade checks ESCALATE_SHORTAGE permission
+                // The Facade checks ESCALATE_SHORTAGE permission.
                 ShortageIncident result = facade.escalateShortage(incident);
 
                 StringBuilder output = new StringBuilder();
 
                 output.append("=== SHORTAGE ESCALATION RESULT ===\n");
-                output.append("Incident ID: ").append(result.getIncidentId()).append("\n");
-                output.append("Item: ").append(result.getItemName()).append("\n");
-                output.append("Severity: ").append(result.getSeverity()).append("\n");
-                output.append("Resolved: ").append(result.isResolved()).append("\n");
-                output.append("Handled By: ").append(result.getHandledBy()).append("\n");
+                output.append("Incident ID: ")
+                        .append(result.getIncidentId()).append("\n");
+                output.append("Item: ")
+                        .append(result.getItemName()).append("\n");
+                output.append("Severity: ")
+                        .append(result.getSeverity()).append("\n");
+                output.append("Resolved: ")
+                        .append(result.isResolved()).append("\n");
+                output.append("Handled By: ")
+                        .append(result.getHandledBy()).append("\n");
 
                 output.append("\n--- ESCALATION TRAIL ---\n");
 
@@ -194,10 +245,7 @@ public class ReportsTabView extends VBox {
 
                 shortageArea.setText(output.toString());
 
-                // Refresh partner notifications
-                refreshPartnersBtn.fire();
-
-                // Clear input fields
+                // Clear input fields.
                 incidentIdField.clear();
                 itemIdField.clear();
                 itemNameField.clear();
@@ -225,7 +273,7 @@ public class ReportsTabView extends VBox {
 
         // ================= LAYOUT =================
 
-        getChildren().addAll(
+        content.getChildren().addAll(
                 header,
 
                 reportsLabel,
@@ -239,30 +287,95 @@ public class ReportsTabView extends VBox {
                 refreshPartnersBtn,
                 partnerArea,
 
+                shortageAlertsLabel,
+                shortageAlertsArea,
+
                 shortageLabel,
                 new HBox(10, incidentIdField, itemIdField),
                 new HBox(10, itemNameField, deficitField, severityBox),
                 escalateBtn,
                 shortageArea
         );
+
+        ScrollPane scrollPane = new ScrollPane(content);
+        scrollPane.setFitToWidth(true);
+        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        scrollPane.setVbarPolicy(ScrollPane.ScrollBarPolicy.AS_NEEDED);
+
+        VBox.setVgrow(scrollPane, Priority.ALWAYS);
+
+        getChildren().add(scrollPane);
     }
 
-    private void showReport(TextArea area, java.util.function.Supplier<String> reportSupplier) {
+    private void refreshPartnerNotifications(
+            TextArea partnerArea,
+            ReliefCoordinatorFacade facade
+    ) {
+
+        partnerArea.clear();
+
+        for (String notification : facade.getPartnerNotifications()) {
+            partnerArea.appendText(notification + "\n");
+        }
+
+        if (partnerArea.getText().isEmpty()) {
+            partnerArea.setText("No partner notifications yet.");
+        }
+    }
+
+    private void refreshShortageAlerts(
+            Label counter,
+            TextArea area,
+            DefaultNotificationReportService service
+    ) {
+
+        var alerts = service.getShortageEvents();
+
+        counter.setText("Shortage Alerts: " + alerts.size());
+
+        area.clear();
+
+        if (alerts.isEmpty()) {
+            area.setText("No shortage alerts yet.");
+            return;
+        }
+
+        for (ReliefEvent event : alerts) {
+            area.appendText(formatEvent(event) + "\n");
+        }
+    }
+
+    private void showReport(
+            TextArea area,
+            java.util.function.Supplier<String> reportSupplier
+    ) {
+
         try {
             area.setText(reportSupplier.get());
+
         } catch (RuntimeException ex) {
             area.setText("Unable to load report: " + ex.getMessage());
         }
     }
 
     private static String formatEvent(ReliefEvent event) {
+
+        String source = event.partnerId() == null
+                ? "SYSTEM"
+                : "Partner: " + event.partnerId();
+
         return "[" + event.timestamp() + "] "
                 + event.type()
-                + " | Partner: " + event.partnerId()
+                + " | " + source
                 + " | " + event.message();
     }
 
-    private void showAlert(Alert.AlertType type, String title, String message) {
+    private void showAlert(
+            Alert.AlertType type,
+            String title,
+            String message
+    ) {
+
         Alert alert = new Alert(type);
         alert.setTitle(title);
         alert.setHeaderText(null);

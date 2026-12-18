@@ -15,6 +15,7 @@ import com.relief.shared.enums.DeliveryStatus;
 import com.relief.shared.enums.ReliefEventType;
 import com.relief.shared.enums.RequestStatus;
 import com.relief.shared.enums.UrgencyLevel;
+import com.relief.shared.exceptions.ValidationException;
 import com.relief.shared.model.DeliverySummary;
 import com.relief.shared.model.InventoryItemSummary;
 import com.relief.shared.model.ReliefEvent;
@@ -80,6 +81,10 @@ public class DefaultNotificationReportService implements NotificationReportServi
     @Override
     public ShortageIncident escalateShortage(ShortageIncident incident) {
 
+        if (incident == null) {
+            throw new ValidationException("Shortage incident cannot be null.");
+        }
+
         if (escalationHead != null) {
             escalationHead.handle(incident);
         } else {
@@ -110,6 +115,10 @@ public class DefaultNotificationReportService implements NotificationReportServi
     @Override
     public List<ReliefEvent> getEventHistory() {
         return auditObserver.getEvents();
+    }
+
+    public List<ReliefEvent> getShortageEvents() {
+        return shortageObserver.getShortageEvents();
     }
 
     @Override
