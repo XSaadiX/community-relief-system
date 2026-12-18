@@ -9,6 +9,8 @@ import com.relief.shared.exceptions.ValidationException;
 import com.relief.shared.model.AllocationEntry;
 import com.relief.shared.model.DeliverySummary;
 import com.relief.shared.model.ReliefEvent;
+import com.relief.dispatch.command.*;
+import com.relief.dispatch.state.PendingAssignmentState;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -21,6 +23,7 @@ public class DefaultDispatchService implements DispatchService {
     private final Map<String, DeliveryMission> missions = new LinkedHashMap<>();
     private final List<String> auditLog = new ArrayList<>();
     private final ReliefEventPublisher eventPublisher;
+    private final DispatchCommandInvoker commandInvoker = new DispatchCommandInvoker();
     private int seq = 1;
 
     public DefaultDispatchService(ReliefEventPublisher eventPublisher) {
@@ -30,10 +33,9 @@ public class DefaultDispatchService implements DispatchService {
     @Override
     public DeliverySummary createMissionFromAllocation(AllocationEntry entry) {
         String id = String.format("MSN-%03d", seq++);
-        // TODO(Member-5): Initialize with PendingAssignmentState instead of starterPendingState().
         DeliveryMission mission = new DeliveryMission(
                 id, entry.allocationId(), entry.requestId(), entry.partnerId(),
-                entry.itemOrKitId(), entry.allocatedQuantity(), DeliveryMission.starterPendingState());
+                entry.itemOrKitId(), entry.allocatedQuantity(), new PendingAssignmentState());
         missions.put(id, mission);
         recordAudit("Created mission " + id + " for allocation " + entry.allocationId(), entry.partnerId());
         return mission.toSummary();
@@ -41,77 +43,70 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public DeliverySummary assignVolunteer(String missionId, String volunteerId) {
-        // TODO(Member-5): Wrap in AssignVolunteerCommand and execute via DispatchCommandInvoker.
+        requireText(volunteerId, "volunteerId");
         DeliveryMission m = getOrThrow(missionId);
-        m.getCurrentState().assignVolunteer(m, volunteerId);
-        recordAudit("Assigned volunteer " + volunteerId + " to " + missionId, m.getPartnerId());
+        execute(new AssignVolunteerCommand(m, volunteerId));
         return m.toSummary();
     }
 
     @Override
     public DeliverySummary schedulePickup(String missionId, LocalDateTime pickupTime) {
-        // TODO(Member-5): Wrap in SchedulePickupCommand and execute via DispatchCommandInvoker.
+        if (pickupTime == null) throw new ValidationException("pickupTime must not be null.");
         DeliveryMission m = getOrThrow(missionId);
-        m.getCurrentState().schedulePickup(m, pickupTime);
-        recordAudit("Scheduled pickup for " + missionId + " at " + pickupTime, m.getPartnerId());
+        execute(new SchedulePickupCommand(m, pickupTime));
         return m.toSummary();
     }
 
     @Override
     public DeliverySummary startTransit(String missionId) {
-        // TODO(Member-5): Wrap in StartTransitCommand and execute via DispatchCommandInvoker.
         DeliveryMission m = getOrThrow(missionId);
-        m.getCurrentState().startTransit(m);
-        recordAudit("Mission " + missionId + " started transit", m.getPartnerId());
+        execute(new StartTransitCommand(m));
         return m.toSummary();
     }
 
     @Override
     public DeliverySummary confirmHandoff(String missionId, String recipientSignature) {
-        // TODO(Member-5): Wrap in ConfirmHandoffCommand and execute via DispatchCommandInvoker.
+        requireText(recipientSignature, "recipientSignature");
         DeliveryMission m = getOrThrow(missionId);
-        m.getCurrentState().confirmHandoff(m, recipientSignature);
-        recordAudit("Confirmed handoff for " + missionId + " signed by " + recipientSignature, m.getPartnerId());
+        execute(new ConfirmHandoffCommand(m, recipientSignature));
         return m.toSummary();
     }
 
     @Override
     public DeliverySummary reportDeliveryFailure(String missionId, String reason) {
-        // TODO(Member-5): Wrap in ReportDeliveryFailureCommand (7th ConcreteCommand) and execute via DispatchCommandInvoker.
+        requireText(reason, "reason");
         DeliveryMission m = getOrThrow(missionId);
-        m.getCurrentState().failDelivery(m, reason);
-        recordAudit("Delivery failed for " + missionId + ": " + reason, m.getPartnerId());
+        execute(new ReportDeliveryFailureCommand(m, reason));
         return m.toSummary();
     }
 
     @Override
     public DeliverySummary cancelMission(String missionId, String reason) {
-        // TODO(Member-5): Wrap in CancelDispatchCommand and execute via DispatchCommandInvoker.
+        requireText(reason, "reason");
         DeliveryMission m = getOrThrow(missionId);
-        m.getCurrentState().cancel(m, reason);
-        recordAudit("Cancelled mission " + missionId + ": " + reason, m.getPartnerId());
+        execute(new CancelDispatchCommand(m, reason));
         return m.toSummary();
     }
 
     @Override
     public DeliverySummary retryMission(String missionId, String reason) {
-        // TODO(Member-5): Wrap in RetryDispatchCommand and execute via DispatchCommandInvoker.
+        requireText(reason, "reason");
         DeliveryMission m = getOrThrow(missionId);
-        m.getCurrentState().retry(m, reason);
-        recordAudit("Retried mission " + missionId + ": " + reason, m.getPartnerId());
+        execute(new RetryDispatchCommand(m, reason));
         return m.toSummary();
     }
 
     @Override
     public boolean undoLastCommand() {
-        // TODO(Member-5): Delegate to DispatchCommandInvoker.undoLast().
-        return false;
+        Optional<DeliveryMission> target = commandInvoker.peekLastMission();
+        boolean undone = commandInvoker.undoLast();
+        if (undone) target.ifPresent(m -> publishEvent("Undid last dispatch action for " + m.getMissionId(), m.getPartnerId()));
+        return undone;
     }
 
     @Override
     public Optional<DeliverySummary> peekUndoTarget() {
-        // TODO(Member-5): Return Optional.ofNullable(commandInvoker.peekLastMission()).map(DeliveryMission::toSummary).
-        return Optional.empty();
+        return commandInvoker.peekLastMission().map(DeliveryMission::toSummary);
     }
 
     @Override
@@ -134,7 +129,10 @@ public class DefaultDispatchService implements DispatchService {
 
     @Override
     public List<String> getAuditLog() {
-        return Collections.unmodifiableList(auditLog);
+        List<String> combined = new ArrayList<>(auditLog);
+        combined.addAll(commandInvoker.getAuditLog());
+        combined.sort(Comparator.naturalOrder());
+        return Collections.unmodifiableList(combined);
     }
 
     private DeliveryMission getOrThrow(String missionId) {
@@ -148,8 +146,24 @@ public class DefaultDispatchService implements DispatchService {
     private void recordAudit(String note, String partnerId) {
         String entry = LocalDateTime.now() + " | " + note;
         auditLog.add(entry);
+        publishEvent(note, partnerId);
+    }
+
+    private void publishEvent(String note, String partnerId) {
         if (eventPublisher != null) {
             eventPublisher.publish(ReliefEvent.create(ReliefEventType.DISPATCH_UPDATED, "DispatchService", partnerId, note));
+        }
+    }
+
+    private void execute(DispatchCommand command) {
+        commandInvoker.executeCommand(command);
+        DeliveryMission m = command.getTargetMission().orElseThrow();
+        publishEvent(command.getAuditSummary(), m.getPartnerId());
+    }
+
+    private static void requireText(String value, String name) {
+        if (value == null || value.isBlank()) {
+            throw new ValidationException(name + " must not be null or blank.");
         }
     }
 }
