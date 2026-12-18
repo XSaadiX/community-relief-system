@@ -1,5 +1,8 @@
 package com.relief.inventory;
 
+import com.relief.inventory.builder.AidKitBuilder;
+import com.relief.inventory.builder.AidKitDirector;
+import com.relief.inventory.builder.StandardAidKitBuilder;
 import com.relief.inventory.composite.AidKit;
 import com.relief.inventory.composite.InventoryComponent;
 import com.relief.inventory.composite.SupplyItem;
@@ -15,12 +18,18 @@ import java.time.LocalDate;
 import java.util.*;
 
 /**
- * Starter implementation for Module 2: Donations, Inventory & Aid Kits (Owned by Member 2).
- * Uses Composite (InventoryComponent / SupplyItem / AidKit) and Builder (AidKitBuilder / AidKitDirector).
+ * Module 2: Donations, Inventory & Aid Kits (Owned by Member 2).
+ *
+ * Client of both patterns:
+ *  - Composite: every catalog entry is an InventoryComponent (Leaf = SupplyItem, Composite = AidKit),
+ *    so stock, expiry and reservations work the same way for items and for nested kits.
+ *  - Builder: preset kits are made by the Director (AidKitDirector.construct), custom kits by
+ *    calling the ConcreteBuilder (StandardAidKitBuilder) step by step.
  */
 public class DefaultInventoryService implements InventoryService {
     private final Map<String, InventoryComponent> catalog = new LinkedHashMap<>();
     private final ReliefEventPublisher eventPublisher;
+    private final AidKitDirector director = new AidKitDirector(catalog, new StandardAidKitBuilder());
 
     public DefaultInventoryService(ReliefEventPublisher eventPublisher) {
         this.eventPublisher = eventPublisher;
@@ -37,12 +46,13 @@ public class DefaultInventoryService implements InventoryService {
         recordDonation("ITM-BLANKET", "Thermal Wool Blanket", "SHELTER", 65, LocalDate.now().plusYears(5), "C-01");
         recordDonation("ITM-TARP", "Weatherproof Shelter Tarp", "SHELTER", 40, LocalDate.now().plusYears(4), "C-02");
 
-        // Starter preset kits (Member 2 will refactor these to use StandardAidKitBuilder + AidKitDirector!)
-        // Both KIT-FOOD-FAM and KIT-HYGIENE-EMG are seeded so AidKitDirector.buildFullHouseholdBundle works on startup.
-        assembleCustomKit("KIT-FOOD-FAM", "Family Food Aid Kit", "FOOD",
-                Map.of("ITM-RICE", 2, "ITM-BEANS", 2, "ITM-WATER", 2), 90);
-        assembleCustomKit("KIT-HYGIENE-EMG", "Emergency Hygiene Kit", "HYGIENE",
-                Map.of("ITM-SOAP", 2, "ITM-FIRSTAID", 1), 180);
+        // Both sub-kits exist from startup, so the nested household bundle can be built straight away.
+        seedPresetKit(AidKitDirector.FAMILY_FOOD_KIT_ID, "FAMILY_FOOD");
+        seedPresetKit(AidKitDirector.EMERGENCY_HYGIENE_KIT_ID, "EMERGENCY_HYGIENE");
+    }
+
+    private void seedPresetKit(String id, String type) {
+        catalog.put(id, director.construct(type, id));
     }
 
     @Override
@@ -58,11 +68,12 @@ public class DefaultInventoryService implements InventoryService {
             throw new ValidationException("Donation quantity must be positive.");
         }
         InventoryComponent existing = catalog.get(itemId);
-        if (existing instanceof AidKit) {
+        if (existing != null && existing.isKit()) {
             throw new ValidationException("Cannot record donation for AidKit ID '" + itemId
                     + "'. Donate individual SupplyItems or assemble a kit instead.");
         }
-        if (existing instanceof SupplyItem item) {
+        if (existing != null) {
+            SupplyItem item = (SupplyItem) existing;
             item.mergeBatch(quantity, expirationDate, warehouseBin);
         } else {
             catalog.put(itemId, new SupplyItem(itemId, name, category, quantity, expirationDate, warehouseBin));
@@ -77,46 +88,22 @@ public class DefaultInventoryService implements InventoryService {
 
     @Override
     public InventoryItemSummary assemblePresetKit(String kitId, String presetType) {
-        // TODO(Member-2): Replace with AidKitDirector + StandardAidKitBuilder recipes
-        // (FAMILY_FOOD, EMERGENCY_HYGIENE, WINTER_SHELTER, FULL_HOUSEHOLD_BUNDLE with nested kits!).
-        if (presetType == null || presetType.isBlank()) {
-            throw new ValidationException("Preset kit type is required.");
-        }
-        return switch (presetType.toUpperCase()) {
-            case "FAMILY_FOOD" -> assembleCustomKit(kitId, "Family Food Aid Kit", "FOOD",
-                    Map.of("ITM-RICE", 2, "ITM-BEANS", 2, "ITM-WATER", 2), 90);
-            case "EMERGENCY_HYGIENE" -> assembleCustomKit(kitId, "Emergency Hygiene Kit", "HYGIENE",
-                    Map.of("ITM-SOAP", 2, "ITM-FIRSTAID", 1), 180);
-            case "WINTER_SHELTER" -> assembleCustomKit(kitId, "Winter Shelter Kit", "SHELTER",
-                    Map.of("ITM-BLANKET", 2, "ITM-TARP", 1), 365);
-            case "FULL_HOUSEHOLD_BUNDLE" -> {
-                if (!catalog.containsKey("KIT-FOOD-FAM")) {
-                    assemblePresetKit("KIT-FOOD-FAM", "FAMILY_FOOD");
-                }
-                if (!catalog.containsKey("KIT-HYGIENE-EMG")) {
-                    assemblePresetKit("KIT-HYGIENE-EMG", "EMERGENCY_HYGIENE");
-                }
-                yield assembleCustomKit(kitId, "Full Household Relief Bundle", "MIXED",
-                        Map.of("KIT-FOOD-FAM", 1, "KIT-HYGIENE-EMG", 1, "ITM-BLANKET", 1), 90);
-            }
-            default -> throw new ValidationException("Unknown preset kit type: " + presetType);
-        };
+        ensureKitIdIsFree(kitId);
+        return saveKit(director.construct(presetType, kitId));
     }
 
     @Override
     public InventoryItemSummary assembleCustomKit(String kitId, String kitName, String category,
                                                   Map<String, Integer> componentQuantities, int minShelfLifeDays) {
-        // TODO(Member-2): Construct AidKit using StandardAidKitBuilder and validate expiration against minShelfLifeDays.
-        if (kitId == null || kitId.isBlank() || kitName == null || kitName.isBlank()) {
-            throw new ValidationException("Kit ID and name are required.");
-        }
+        ensureKitIdIsFree(kitId);
         if (componentQuantities == null || componentQuantities.isEmpty()) {
             throw new ValidationException("An AidKit must contain at least one component.");
         }
-        if (catalog.get(kitId) instanceof SupplyItem) {
-            throw new ValidationException("ID '" + kitId + "' already belongs to a SupplyItem.");
-        }
-        AidKit kit = new AidKit(kitId, kitName, category, minShelfLifeDays);
+        AidKitBuilder builder = new StandardAidKitBuilder()
+                .withId(kitId)
+                .withName(kitName)
+                .withCategory(category)
+                .withMinShelfLifeDays(minShelfLifeDays);
         for (Map.Entry<String, Integer> entry : componentQuantities.entrySet()) {
             InventoryComponent comp = catalog.get(entry.getKey());
             if (comp == null) {
@@ -126,15 +113,36 @@ public class DefaultInventoryService implements InventoryService {
             if (qtyPerKit == null || qtyPerKit <= 0) {
                 throw new ValidationException("Quantity per kit must be positive for component: " + entry.getKey());
             }
-            kit.addComponent(comp, qtyPerKit);
+            builder.addComponent(comp, qtyPerKit);
         }
-        catalog.put(kitId, kit);
+        return saveKit(builder.build());
+    }
+
+    /** Kits may be rebuilt under the same ID, but a kit must never replace a SupplyItem. */
+    private void ensureKitIdIsFree(String kitId) {
+        InventoryComponent existing = kitId == null ? null : catalog.get(kitId.trim());
+        if (existing != null && !existing.isKit()) {
+            throw new ValidationException("ID '" + kitId + "' already belongs to a SupplyItem.");
+        }
+    }
+
+    private InventoryItemSummary saveKit(AidKit kit) {
+        catalog.put(kit.getId(), kit);
+        if (eventPublisher != null) {
+            eventPublisher.publish(ReliefEvent.create(
+                    ReliefEventType.KIT_ASSEMBLED, "InventoryService", null,
+                    "Assembled aid kit: " + kit.getName() + " (" + kit.getId() + ")"));
+        }
         return toSummary(kit);
     }
 
     @Override
     public List<InventoryItemSummary> listAllInventory() {
-        return catalog.values().stream().map(this::toSummary).toList();
+        List<InventoryItemSummary> result = new ArrayList<>();
+        for (InventoryComponent comp : catalog.values()) {
+            result.add(toSummary(comp));
+        }
+        return result;
     }
 
     @Override
@@ -156,8 +164,9 @@ public class DefaultInventoryService implements InventoryService {
             return Map.of(itemOrKitId, quantity);
         }
         Map<String, Integer> leafDemands = new LinkedHashMap<>();
-        comp.flattenLeafDemands(quantity)
-                .forEach((leaf, needed) -> leafDemands.merge(leaf.getId(), needed, Integer::sum));
+        for (Map.Entry<SupplyItem, Integer> entry : comp.flattenLeafDemands(quantity).entrySet()) {
+            leafDemands.put(entry.getKey().getId(), entry.getValue());
+        }
         return leafDemands;
     }
 
@@ -200,7 +209,9 @@ public class DefaultInventoryService implements InventoryService {
         }
         InventoryComponent comp = catalog.get(itemOrKitId);
         if (comp != null) {
-            comp.flattenLeafDemands(quantity).forEach(SupplyItem::release);
+            for (Map.Entry<SupplyItem, Integer> entry : comp.flattenLeafDemands(quantity).entrySet()) {
+                entry.getKey().release(entry.getValue());
+            }
         }
     }
 

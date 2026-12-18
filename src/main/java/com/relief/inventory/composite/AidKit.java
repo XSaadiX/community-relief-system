@@ -6,12 +6,19 @@ import java.time.LocalDate;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Objects;
 
 /**
- * GoF Pattern #3 — Composite (Structural, GoF p. 163)
- * Participant: Composite (supports nested AidKits as well as individual SupplyItems!)
- * Owned by Member 2.
+ * Composite Pattern (Structural, GoF p. 163)
+ * Participant: Composite
+ *
+ * An AidKit holds children. A child is any InventoryComponent, so it can be a Leaf (SupplyItem)
+ * or another Composite (AidKit). This is what lets a kit contain other kits.
+ *
+ * Every operation of the Component interface is done the same way:
+ * the kit asks each of its children, then combines the answers.
+ *
+ * addComponent() is declared here in the Composite only, not in the Component interface,
+ * so a Leaf can never be asked to add a child ("safe" Composite in GoF).
  */
 public class AidKit implements InventoryComponent {
     private final String id;
@@ -19,6 +26,8 @@ public class AidKit implements InventoryComponent {
     private final String category;
     private final int minShelfLifeDays;
     private final int targetHouseholdSize;
+
+    // children of this composite, and how many units of each child go into one kit
     private final Map<InventoryComponent, Integer> components = new LinkedHashMap<>();
 
     public AidKit(String id, String name, String category, int minShelfLifeDays) {
@@ -36,6 +45,7 @@ public class AidKit implements InventoryComponent {
         this.targetHouseholdSize = targetHouseholdSize;
     }
 
+    /** GoF add(): adds a child. Adding the same child again increases its units per kit. */
     public void addComponent(InventoryComponent component, int unitsPerKit) {
         if (component == null) {
             throw new ValidationException("Kit component cannot be null.");
@@ -43,41 +53,52 @@ public class AidKit implements InventoryComponent {
         if (unitsPerKit <= 0) {
             throw new ValidationException("unitsPerKit must be positive.");
         }
-        if (component == this || (component instanceof AidKit subKit && subKit.containsComponent(this))) {
-            throw new ValidationException("Circular kit reference detected when adding " + component.getId() + " to " + id);
+        // a kit must not contain itself, directly or through one of its sub-kits
+        if (component == this || containsComponent(component, this)) {
+            throw new ValidationException("Circular kit reference detected when adding "
+                    + component.getId() + " to " + id);
         }
-        components.merge(component, unitsPerKit, Integer::sum);
-    }
-
-    private boolean containsComponent(InventoryComponent target) {
-        for (InventoryComponent child : components.keySet()) {
-            if (child == target) {
-                return true;
-            }
-            if (child instanceof AidKit subKit && subKit.containsComponent(target)) {
-                return true;
-            }
+        Integer current = components.get(component);
+        if (current == null) {
+            components.put(component, unitsPerKit);
+        } else {
+            components.put(component, current + unitsPerKit);
         }
-        return false;
     }
 
     public Map<InventoryComponent, Integer> getComponents() {
         return Collections.unmodifiableMap(components);
     }
 
-    public int getMinShelfLifeDays() {
-        return minShelfLifeDays;
+    /** True if 'target' is somewhere inside 'start' (start itself is an AidKit or a leaf). */
+    private static boolean containsComponent(InventoryComponent start, InventoryComponent target) {
+        if (!start.isKit()) {
+            return false;
+        }
+        AidKit kit = (AidKit) start;
+        for (InventoryComponent child : kit.components.keySet()) {
+            if (child == target || containsComponent(child, target)) {
+                return true;
+            }
+        }
+        return false;
     }
 
-    public int getTargetHouseholdSize() {
-        return targetHouseholdSize;
-    }
+    // ---------------- Component operations ----------------
 
     @Override public String getId() { return id; }
     @Override public String getName() { return name; }
     @Override public String getCategory() { return category; }
     @Override public boolean isKit() { return true; }
 
+    public int getMinShelfLifeDays() { return minShelfLifeDays; }
+    public int getTargetHouseholdSize() { return targetHouseholdSize; }
+
+    /**
+     * Total leaf items needed for 'multiplier' kits. Each child is asked for its own leaf demand
+     * (multiplied by its units per kit), and the answers are added together. A leaf that appears in
+     * two branches (e.g. blankets in a sub-kit and directly in the bundle) is summed, never counted twice.
+     */
     @Override
     public Map<SupplyItem, Integer> flattenLeafDemands(int multiplier) {
         Map<SupplyItem, Integer> totals = new LinkedHashMap<>();
@@ -85,15 +106,21 @@ public class AidKit implements InventoryComponent {
             return totals;
         }
         for (Map.Entry<InventoryComponent, Integer> entry : components.entrySet()) {
-            Map<SupplyItem, Integer> childDemands = entry.getKey().flattenLeafDemands(entry.getValue() * multiplier);
-            childDemands.forEach((leaf, qty) -> totals.merge(leaf, qty, Integer::sum));
+            InventoryComponent child = entry.getKey();
+            int unitsPerKit = entry.getValue();
+            Map<SupplyItem, Integer> childDemands = child.flattenLeafDemands(unitsPerKit * multiplier);
+            for (Map.Entry<SupplyItem, Integer> demand : childDemands.entrySet()) {
+                SupplyItem leaf = demand.getKey();
+                Integer soFar = totals.get(leaf);
+                totals.put(leaf, (soFar == null ? 0 : soFar) + demand.getValue());
+            }
         }
         return totals;
     }
 
     /**
-     * Computes how many complete kits can currently be assembled from total flattened leaf demands.
-     * Summing leaf demands across all branches ensures shared leaves in nested kits are not double-counted.
+     * How many complete kits can be built now: for every leaf, stock / units needed per kit,
+     * and the smallest result wins (the limiting leaf).
      */
     @Override
     public int getAvailableQuantity() {
@@ -101,21 +128,30 @@ public class AidKit implements InventoryComponent {
         if (leafDemands.isEmpty()) {
             return 0;
         }
-        return leafDemands.entrySet().stream()
-                .mapToInt(entry -> entry.getKey().getAvailableQuantity() / entry.getValue())
-                .min()
-                .orElse(0);
+        int buildable = Integer.MAX_VALUE;
+        for (Map.Entry<SupplyItem, Integer> entry : leafDemands.entrySet()) {
+            int possible = entry.getKey().getAvailableQuantity() / entry.getValue();
+            if (possible < buildable) {
+                buildable = possible;
+            }
+        }
+        return buildable;
     }
 
+    /** The earliest expiration date among all children (asked recursively). */
     @Override
     public LocalDate getEarliestExpirationDate() {
-        return components.keySet().stream()
-                .map(InventoryComponent::getEarliestExpirationDate)
-                .filter(Objects::nonNull)
-                .min(LocalDate::compareTo)
-                .orElse(null);
+        LocalDate earliest = null;
+        for (InventoryComponent child : components.keySet()) {
+            LocalDate childDate = child.getEarliestExpirationDate();
+            if (childDate != null && (earliest == null || childDate.isBefore(earliest))) {
+                earliest = childDate;
+            }
+        }
+        return earliest;
     }
 
+    /** Draws this kit and then every child one level deeper, so nested kits appear inside their parent. */
     @Override
     public String describe(int indentLevel) {
         StringBuilder sb = new StringBuilder();
@@ -125,9 +161,12 @@ public class AidKit implements InventoryComponent {
           .append(" | Max Buildable Kits: ").append(getAvailableQuantity())
           .append(" | Earliest Exp: ").append(getEarliestExpirationDate());
         for (Map.Entry<InventoryComponent, Integer> entry : components.entrySet()) {
-            sb.append("\n")
-              .append(entry.getKey().describe(indentLevel + 1))
-              .append(" [x").append(entry.getValue()).append(" per kit]");
+            String child = entry.getKey().describe(indentLevel + 1);
+            int newline = child.indexOf('\n');
+            int headerEnd = newline < 0 ? child.length() : newline;
+            sb.append('\n').append(child, 0, headerEnd)
+              .append(" [x").append(entry.getValue()).append(" per kit]")
+              .append(child, headerEnd, child.length());
         }
         return sb.toString();
     }
