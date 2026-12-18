@@ -161,9 +161,12 @@ public class AidKit implements InventoryComponent {
           .append(" | Max Buildable Kits: ").append(getAvailableQuantity())
           .append(" | Earliest Exp: ").append(getEarliestExpirationDate());
         for (Map.Entry<InventoryComponent, Integer> entry : components.entrySet()) {
-            sb.append("\n")
-              .append(entry.getKey().describe(indentLevel + 1))
-              .append(" [x").append(entry.getValue()).append(" per kit]");
+            String child = entry.getKey().describe(indentLevel + 1);
+            int newline = child.indexOf('\n');
+            int headerEnd = newline < 0 ? child.length() : newline;
+            sb.append('\n').append(child, 0, headerEnd)
+              .append(" [x").append(entry.getValue()).append(" per kit]")
+              .append(child, headerEnd, child.length());
         }
         return sb.toString();
     }

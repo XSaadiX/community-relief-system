@@ -14,6 +14,9 @@ import com.relief.inventory.composite.InventoryComponent;
  * ConcreteBuilder: StandardAidKitBuilder.  Director: AidKitDirector.  Product: AidKit.
  */
 public interface AidKitBuilder {
+    /** Discards any parts left from an abandoned recipe. */
+    void reset();
+
     AidKitBuilder withId(String id);
     AidKitBuilder withName(String name);
     AidKitBuilder withCategory(String category);

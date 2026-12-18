@@ -133,7 +133,8 @@ public class StandardAidKitBuilder implements AidKitBuilder {
     }
 
     /** Clears every part so the next kit starts empty. */
-    private void reset() {
+    @Override
+    public void reset() {
         id = null;
         name = null;
         category = DEFAULT_CATEGORY;

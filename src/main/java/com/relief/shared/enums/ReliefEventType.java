@@ -6,6 +6,7 @@ package com.relief.shared.enums;
 public enum ReliefEventType {
     ACCOUNT_UPDATED,
     DONATION_RECORDED,
+    KIT_ASSEMBLED,
     STOCK_LOW,
     REQUEST_SUBMITTED,
     REQUEST_APPROVED,

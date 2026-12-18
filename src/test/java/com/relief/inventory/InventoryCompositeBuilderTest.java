@@ -5,12 +5,17 @@ import com.relief.inventory.builder.StandardAidKitBuilder;
 import com.relief.inventory.composite.AidKit;
 import com.relief.inventory.composite.InventoryComponent;
 import com.relief.inventory.composite.SupplyItem;
+import com.relief.notifications.observer.ReliefEventBus;
+import com.relief.shared.enums.ReliefEventType;
 import com.relief.shared.exceptions.OverAllocationException;
 import com.relief.shared.exceptions.ValidationException;
+import com.relief.shared.model.ReliefEvent;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -158,5 +163,61 @@ class InventoryCompositeBuilderTest {
         assertTrue(bundle.getComponents().containsKey(catalog.get(AidKitDirector.FAMILY_FOOD_KIT_ID)));
         assertTrue(bundle.getComponents().containsKey(catalog.get("ITM-BLANKET")));
         assertEquals(50, bundle.getAvailableQuantity(), "Limited by 100 soap / 2 per bundle");
+    }
+
+    @Test
+    void nestedQuantitiesBelongToTheirOwnHeaderLines() {
+        DefaultInventoryService service = new DefaultInventoryService(null);
+        String tree = service.assemblePresetKit("KIT-BUNDLE", "FULL_HOUSEHOLD_BUNDLE").description();
+        String food = tree.lines().filter(line -> line.contains("[AidKit] Family Food")).findFirst().orElseThrow();
+        String water = tree.lines().filter(line -> line.contains("Purified Water")).findFirst().orElseThrow();
+
+        assertTrue(food.endsWith("[x1 per kit]"), food);
+        assertTrue(water.endsWith("[x2 per kit]"), water);
+    }
+
+    @Test
+    void abortedPresetCannotLeakComponentsIntoNextKit() {
+        Map<String, InventoryComponent> catalog = standardCatalog();
+        catalog.remove("ITM-BEANS"); // The food recipe adds rice before this lookup fails.
+        AidKitDirector director = new AidKitDirector(catalog, new StandardAidKitBuilder());
+
+        assertThrows(ValidationException.class,
+                () -> director.construct("FAMILY_FOOD", "KIT-FAILED"));
+        AidKit hygiene = director.construct("EMERGENCY_HYGIENE", "KIT-NEXT");
+
+        assertEquals(Map.of(catalog.get("ITM-SOAP"), 2, catalog.get("ITM-FIRSTAID"), 1),
+                hygiene.getComponents());
+    }
+
+    @Test
+    void successfulKitSavesPublishOnlyAfterTheKitIsVisible() {
+        ReliefEventBus bus = new ReliefEventBus();
+        List<ReliefEvent> events = new ArrayList<>();
+        bus.subscribe(event -> {
+            if (event.type() == ReliefEventType.KIT_ASSEMBLED) {
+                events.add(event);
+            }
+        });
+        DefaultInventoryService service = new DefaultInventoryService(bus);
+        assertTrue(events.isEmpty(), "Seed kits should not appear as new assemblies");
+
+        List<Boolean> visibleAtNotification = new ArrayList<>();
+        bus.subscribe(event -> {
+            if (event.type() == ReliefEventType.KIT_ASSEMBLED) {
+                visibleAtNotification.add(service.getAvailableStockMap().keySet().stream()
+                        .anyMatch(id -> event.message().endsWith("(" + id + ")")));
+            }
+        });
+
+        service.assemblePresetKit("KIT-NEW-PRESET", "FULL_HOUSEHOLD_BUNDLE");
+        service.assembleCustomKit("KIT-NEW-CUSTOM", "Rice kit", "FOOD", Map.of("ITM-RICE", 2), 0);
+        assertThrows(ValidationException.class,
+                () -> service.assembleCustomKit("KIT-BAD", "Bad kit", "FOOD", Map.of("MISSING", 1), 0));
+
+        assertEquals(2, events.size());
+        assertTrue(events.get(0).message().contains("KIT-NEW-PRESET"));
+        assertTrue(events.get(1).message().contains("KIT-NEW-CUSTOM"));
+        assertEquals(List.of(true, true), visibleAtNotification);
     }
 }

@@ -47,8 +47,12 @@ public class DefaultInventoryService implements InventoryService {
         recordDonation("ITM-TARP", "Weatherproof Shelter Tarp", "SHELTER", 40, LocalDate.now().plusYears(4), "C-02");
 
         // Both sub-kits exist from startup, so the nested household bundle can be built straight away.
-        assemblePresetKit(AidKitDirector.FAMILY_FOOD_KIT_ID, "FAMILY_FOOD");
-        assemblePresetKit(AidKitDirector.EMERGENCY_HYGIENE_KIT_ID, "EMERGENCY_HYGIENE");
+        seedPresetKit(AidKitDirector.FAMILY_FOOD_KIT_ID, "FAMILY_FOOD");
+        seedPresetKit(AidKitDirector.EMERGENCY_HYGIENE_KIT_ID, "EMERGENCY_HYGIENE");
+    }
+
+    private void seedPresetKit(String id, String type) {
+        catalog.put(id, director.construct(type, id));
     }
 
     @Override
@@ -124,6 +128,11 @@ public class DefaultInventoryService implements InventoryService {
 
     private InventoryItemSummary saveKit(AidKit kit) {
         catalog.put(kit.getId(), kit);
+        if (eventPublisher != null) {
+            eventPublisher.publish(ReliefEvent.create(
+                    ReliefEventType.KIT_ASSEMBLED, "InventoryService", null,
+                    "Assembled aid kit: " + kit.getName() + " (" + kit.getId() + ")"));
+        }
         return toSummary(kit);
     }
 

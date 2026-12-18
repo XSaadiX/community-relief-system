@@ -54,6 +54,7 @@ public class AidKitDirector {
 
     /** Recipe: 2 Rice + 2 Beans + 2 Water, at least 90 days shelf life, for a household of 4. */
     public AidKit buildFamilyFoodKit(AidKitBuilder builder, String kitId) {
+        builder.reset();
         builder.withId(kitId);
         builder.withName("Family Food Aid Kit");
         builder.withCategory("FOOD");
@@ -67,6 +68,7 @@ public class AidKitDirector {
 
     /** Recipe: 2 Soap + 1 First-Aid Pouch, at least 180 days shelf life, for a household of 4. */
     public AidKit buildEmergencyHygieneKit(AidKitBuilder builder, String kitId) {
+        builder.reset();
         builder.withId(kitId);
         builder.withName("Emergency Hygiene Kit");
         builder.withCategory("HYGIENE");
@@ -79,6 +81,7 @@ public class AidKitDirector {
 
     /** Recipe: 2 Thermal Blankets + 1 Weatherproof Tarp, at least 365 days shelf life, for a household of 2. */
     public AidKit buildWinterShelterKit(AidKitBuilder builder, String kitId) {
+        builder.reset();
         builder.withId(kitId);
         builder.withName("Winter Shelter Kit");
         builder.withCategory("SHELTER");
@@ -106,6 +109,7 @@ public class AidKitDirector {
             catalog.put(EMERGENCY_HYGIENE_KIT_ID, hygieneKit);
         }
 
+        builder.reset();
         builder.withId(kitId);
         builder.withName("Full Household Relief Bundle");
         builder.withCategory("MIXED");
