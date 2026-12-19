@@ -2,16 +2,6 @@ package com.relief.notifications.chain;
 
 import com.relief.shared.model.ShortageIncident;
 
-/**
- * GoF Pattern #12 — Chain of Responsibility (Behavioral, GoF p. 223)
- * Participant: Handler (Abstract Base Class)
- * Owned by Member 6.
- *
- * TODO(Member-6): Implement ConcreteHandlers:
- *  - WarehouseSupervisorHandler (handles LOW severity via local bin rebalance)
- *  - RegionalCoordinatorHandler (handles MEDIUM / HIGH severity via cross-hub transfer & partner notice)
- *  - NetworkDirectorHandler (handles CRITICAL severity via emergency donor appeal)
- */
 public abstract class ShortageEscalationHandler {
     private ShortageEscalationHandler nextHandler;
 
