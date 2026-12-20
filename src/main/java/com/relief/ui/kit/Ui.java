@@ -107,6 +107,34 @@ public final class Ui {
         return row;
     }
 
+    /**
+     * Main content with a side panel: side by side on wide windows, side panel underneath on narrow ones.
+     */
+    public static VBox adaptiveRow(double breakpoint, Region main, Region side, double sideWidth) {
+        VBox host = new VBox(16);
+        HBox wide = new HBox(16);
+        side.setMinWidth(0);
+        Runnable layout = () -> {
+            boolean narrow = host.getWidth() > 0 && host.getWidth() < breakpoint;
+            if (narrow && !host.getChildren().contains(main)) {
+                wide.getChildren().clear();
+                side.setMaxWidth(Double.MAX_VALUE);
+                side.setPrefWidth(Region.USE_COMPUTED_SIZE);
+                host.getChildren().setAll(main, side);
+            } else if (!narrow && !host.getChildren().contains(wide)) {
+                side.setMinWidth(sideWidth);
+                side.setPrefWidth(sideWidth);
+                side.setMaxWidth(sideWidth);
+                HBox.setHgrow(main, Priority.ALWAYS);
+                wide.getChildren().setAll(main, side);
+                host.getChildren().setAll(wide);
+            }
+        };
+        host.widthProperty().addListener((o, a, b) -> layout.run());
+        layout.run();
+        return host;
+    }
+
     /** A label stacked above its input. */
     public static VBox field(String label, Node control) {
         Label l = new Label(label);

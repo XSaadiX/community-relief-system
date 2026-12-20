@@ -4,6 +4,7 @@ import com.relief.facade.ReliefCoordinatorFacade;
 import com.relief.ui.AppShell;
 import javafx.application.Application;
 import javafx.scene.Scene;
+import javafx.scene.image.Image;
 import javafx.scene.text.Font;
 import javafx.stage.Stage;
 
@@ -34,6 +35,12 @@ public class MainApp extends Application {
         }
 
         primaryStage.setTitle("ReliefHub — Community aid coordination");
+        for (int size : new int[]{16, 32, 48, 64, 128, 256}) {
+            InputStream icon = getClass().getResourceAsStream("/icons/app-" + size + ".png");
+            if (icon != null) {
+                primaryStage.getIcons().add(new Image(icon));
+            }
+        }
         primaryStage.setMinWidth(1100);
         primaryStage.setMinHeight(680);
         primaryStage.setScene(scene);

@@ -1,3 +1,5 @@
+<img src="docs/brand/logo.png" width="72" alt="ReliefHub logo">
+
 # ReliefHub — community aid coordination
 
 A desktop app for a community relief warehouse. It follows aid from the moment a donation arrives to the moment a family signs for it: stock and aid kits, partner requests, fair distribution when there isn't enough, volunteer deliveries, and live alerts.
@@ -42,6 +44,8 @@ cd community-relief-system
 mvn javafx:run   # start the app
 mvn test         # run the 57 JUnit 5 tests
 ```
+
+Or just double-click **`run.cmd`** on Windows (or run `./run.sh` on macOS/Linux). It checks that Java 21 and Maven are installed, tells you how to get them if not, and starts the app.
 
 You can also run `com.relief.Launcher` from IntelliJ IDEA, VS Code or Eclipse.
 

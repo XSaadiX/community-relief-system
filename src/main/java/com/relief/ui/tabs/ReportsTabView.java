@@ -62,12 +62,7 @@ public class ReportsTabView extends VBox {
         HBox header = Ui.pageHeader("Activity & alerts",
                 "Everything that happens, as it happens — plus alerts, partner updates and reports you can share.");
 
-        VBox feedCard = feedCard();
-        HBox.setHgrow(feedCard, Priority.ALWAYS);
-        VBox side = new VBox(16, alertsCard(), partnersCard());
-        side.setMinWidth(340);
-        side.setMaxWidth(380);
-        HBox top = new HBox(16, feedCard, side);
+        VBox top = Ui.adaptiveRow(860, feedCard(), new VBox(16, alertsCard(), partnersCard()), 360);
 
         getChildren().add(Ui.page(header, top, escalationCard(), reportsCard()));
         VBox.setVgrow(getChildren().get(0), Priority.ALWAYS);

@@ -79,18 +79,14 @@ public class AllocationTabView extends VBox {
         this.facade = facade;
 
         restorePill.getStyleClass().addAll("pill", "pill-slate");
+        restorePill.setMinWidth(javafx.scene.layout.Region.USE_PREF_SIZE);
         HBox header = Ui.pageHeader("Distribution",
                 "Share stock between approved requests. Try each approach first — nothing is reserved until you confirm.",
                 restorePill);
 
         VBox demand = demandCard();
         VBox options = optionsCard();
-        VBox breakdown = breakdownCard();
-        VBox undo = undoCard();
-        undo.setMinWidth(320);
-        undo.setMaxWidth(360);
-        HBox.setHgrow(breakdown, Priority.ALWAYS);
-        HBox bottom = new HBox(16, breakdown, undo);
+        VBox bottom = Ui.adaptiveRow(900, breakdownCard(), undoCard(), 340);
 
         getChildren().add(Ui.page(header, demand, options, bottom));
         VBox.setVgrow(getChildren().get(0), Priority.ALWAYS);
@@ -236,6 +232,7 @@ public class AllocationTabView extends VBox {
         t.getStyleClass().add("option-card");
         t.setMaxWidth(Double.MAX_VALUE);
         t.setPrefWidth(280);
+        t.setMinWidth(150);
         double h = plan == null ? 132 : 196;
         t.setMinHeight(h);
         t.setPrefHeight(h);

@@ -30,6 +30,7 @@ import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.StringConverter;
 
@@ -218,6 +219,7 @@ public class RequestsTabView extends VBox {
             t.getStyleClass().add("filter-chip");
             t.setToggleGroup(filterGroup);
             t.setUserData(f);
+            t.setMinWidth(Region.USE_PREF_SIZE);
             filters.getChildren().add(t);
         }
         filterGroup.selectedToggleProperty().addListener((obs, old, now) -> {
@@ -230,7 +232,7 @@ public class RequestsTabView extends VBox {
         filterGroup.getToggles().get(0).setSelected(true);
 
         TableColumn<RequestSummary, RequestSummary> reqCol = new TableColumn<>("REQUEST");
-        reqCol.setPrefWidth(120);
+        reqCol.setPrefWidth(105);
         reqCol.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue()));
         reqCol.setCellFactory(c -> new TableCell<>() {
             @Override protected void updateItem(RequestSummary r, boolean empty) {
@@ -250,10 +252,10 @@ public class RequestsTabView extends VBox {
         table.getColumns().add(reqCol);
         table.getColumns().add(Ui.column("PARTNER", 170, r -> partnerNames.getOrDefault(r.partnerId(), r.partnerId())));
         table.getColumns().add(Ui.column("NEEDS", 200, r -> itemNames.getOrDefault(r.itemOrKitId(), r.itemOrKitId())));
-        table.getColumns().add(Ui.column("QTY", 60, r -> String.valueOf(r.requestedQuantity())));
-        table.getColumns().add(Ui.column("HOUSEHOLDS", 95, r -> String.valueOf(r.householdCount())));
-        table.getColumns().add(Ui.pillColumn("URGENCY", 95, r -> Ui.humanize(r.urgency()), RequestsTabView::urgencyTone));
-        table.getColumns().add(Ui.pillColumn("STATUS", 110, r -> statusText(r.status()), RequestsTabView::statusTone));
+        table.getColumns().add(Ui.column("QTY", 55, r -> String.valueOf(r.requestedQuantity())));
+        table.getColumns().add(Ui.column("HOMES", 75, r -> String.valueOf(r.householdCount())));
+        table.getColumns().add(Ui.pillColumn("URGENCY", 90, r -> Ui.humanize(r.urgency()), RequestsTabView::urgencyTone));
+        table.getColumns().add(Ui.pillColumn("STATUS", 105, r -> statusText(r.status()), RequestsTabView::statusTone));
         table.getColumns().add(Ui.column("REVIEW NOTE", 260, r -> Ui.orDash(r.reviewReason())));
         Ui.fit(table, 1, 2, 7);
         table.setFixedCellSize(50);
@@ -264,7 +266,12 @@ public class RequestsTabView extends VBox {
 
         HBox actions = new HBox(8, approveBtn, rejectBtn);
         actions.setAlignment(Pos.CENTER_RIGHT);
-        HBox bar = new HBox(12, filters, Ui.spacer(), Ui.hint("Select a waiting request to review it"), actions);
+        Label pickHint = Ui.hint("Select a waiting request to review it");
+        pickHint.setWrapText(false);
+        pickHint.setMinWidth(0);
+        filters.setMinWidth(Region.USE_PREF_SIZE);
+        actions.setMinWidth(Region.USE_PREF_SIZE);
+        HBox bar = new HBox(12, filters, Ui.spacer(), pickHint, actions);
         bar.setAlignment(Pos.CENTER_LEFT);
 
         return Ui.card("Review queue", "Approve requests that check out, or reject them with a reason the partner will see.",

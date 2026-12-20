@@ -72,12 +72,7 @@ public class DispatchTabView extends VBox {
                 "Assign volunteers, schedule pickups and confirm each drop-off. Every step is logged and can be undone.",
                 undo);
 
-        VBox list = listCard();
-        HBox.setHgrow(list, Priority.ALWAYS);
-        VBox detail = detailCard();
-        detail.setMinWidth(300);
-        detail.setMaxWidth(320);
-        HBox top = new HBox(16, list, detail);
+        VBox top = Ui.adaptiveRow(900, listCard(), detailCard(), 320);
 
         getChildren().add(Ui.page(header, top, logCard()));
         VBox.setVgrow(getChildren().get(0), Priority.ALWAYS);
