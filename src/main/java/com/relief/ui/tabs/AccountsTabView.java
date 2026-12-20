@@ -6,429 +6,386 @@ import com.relief.shared.enums.Permission;
 import com.relief.shared.enums.ReliefEventType;
 import com.relief.shared.enums.Role;
 import com.relief.shared.exceptions.AccessDeniedException;
-import com.relief.shared.exceptions.ValidationException;
 import com.relief.shared.model.PartnerOrganization;
 import com.relief.shared.model.UserAccount;
 import com.relief.shared.model.VolunteerProfile;
+import com.relief.ui.kit.Icons;
+import com.relief.ui.kit.Toasts;
+import com.relief.ui.kit.Ui;
 import javafx.application.Platform;
-import javafx.beans.property.SimpleStringProperty;
-import javafx.geometry.Insets;
+import javafx.beans.property.ReadOnlyObjectWrapper;
 import javafx.geometry.Pos;
-import javafx.scene.control.*;
-import javafx.scene.layout.*;
+import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
+import javafx.scene.control.ListCell;
+import javafx.scene.control.ListView;
+import javafx.scene.control.TableCell;
+import javafx.scene.control.TableColumn;
+import javafx.scene.control.TableView;
+import javafx.scene.control.TextField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+import javafx.scene.layout.VBox;
+import javafx.util.StringConverter;
 
 import java.util.List;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Tab 1 UI — Owned exclusively by Member 1 (Accounts, Partners, Volunteer Roles & Proxy Access Log).
+ * People & partners: team accounts and what each role may do, partner organisations, volunteers,
+ * and a live permission check with its access log.
  */
 public class AccountsTabView extends VBox {
+    private static final Pattern LOG_LINE = Pattern.compile(
+            "^\\S+ (\\d{2}:\\d{2})\\S* - (ALLOWED|DENIED) \\[([^\\]]+)](.*)$");
+
     private final ReliefCoordinatorFacade facade;
 
     private final TableView<UserAccount> accountsTable = new TableView<>();
     private final TableView<PartnerOrganization> partnersTable = new TableView<>();
     private final TableView<VolunteerProfile> volunteersTable = new TableView<>();
-    private final ListView<String> auditLogList = new ListView<>();
-    private final Label activeUserSummary = new Label();
+    private final ListView<String> accessLog = new ListView<>();
+    private final Label tryHint = new Label();
+    private final Button tryBtn = Ui.button("Try it", null, Icons.LOCK, () -> {});
 
-    private int proxyDemoCounter = 0;
+    private int demoCounter = 0;
 
     public AccountsTabView(ReliefCoordinatorFacade facade) {
         this.facade = facade;
-        setSpacing(10);
-        setPadding(new Insets(10));
 
-        Label header = new Label("Module 1: Accounts, Partners & Volunteer Roles (Protection Proxy & Facade)");
-        header.setStyle("-fx-font-size: 15px; -fx-font-weight: bold; -fx-text-fill: #0F172A;");
+        HBox header = Ui.pageHeader("People & partners",
+                "Who can use the system and what they're allowed to do, the organisations you serve, and your volunteers.");
 
-        activeUserSummary.getStyleClass().add("muted-label");
+        getChildren().add(Ui.page(header, accountsCard(), permissionCard(), Ui.columns(16, partnersCard(), volunteersCard())));
+        VBox.setVgrow(getChildren().get(0), Priority.ALWAYS);
 
-        VBox content = new VBox(14);
-        content.setPadding(new Insets(4, 8, 14, 4));
-        content.getChildren().addAll(
-                buildAccountsPanel(),
-                buildPartnersPanel(),
-                buildVolunteersPanel(),
-                buildProxyDemoPanel()
-        );
-
-        ScrollPane scrollPane = new ScrollPane(content);
-        scrollPane.setFitToWidth(true);
-        scrollPane.setStyle("-fx-background-color: transparent;");
-        VBox.setVgrow(scrollPane, Priority.ALWAYS);
-
-        getChildren().addAll(header, activeUserSummary, scrollPane);
-
-        // Keep tables & security audit log live whenever account/security events occur
+        // Keep tables and the access log live whenever accounts change or an action is blocked.
         facade.getEventPublisher().subscribe(event -> {
             if (event.type() == ReliefEventType.ACCOUNT_UPDATED) {
                 Platform.runLater(this::refresh);
             }
         });
-
         refresh();
     }
 
-    private VBox buildAccountsPanel() {
-        VBox panel = createCard("1. User Accounts & Role Assignment");
+    // ------------------------------------------------------------------ team accounts
 
-        TableColumn<UserAccount, String> idCol = new TableColumn<>("ID");
-        idCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getId()));
-        idCol.setPrefWidth(80);
-
-        TableColumn<UserAccount, String> userCol = new TableColumn<>("Username");
-        userCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getUsername()));
-        userCol.setPrefWidth(130);
-
-        TableColumn<UserAccount, String> nameCol = new TableColumn<>("Full Name");
-        nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getFullName()));
-        nameCol.setPrefWidth(150);
-
-        TableColumn<UserAccount, String> roleCol = new TableColumn<>("Role");
-        roleCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getRole().name()));
-        roleCol.setPrefWidth(135);
-
-        TableColumn<UserAccount, String> permsCol = new TableColumn<>("Permissions");
-        permsCol.setCellValueFactory(d -> new SimpleStringProperty(formatPermissions(d.getValue().getPermissions())));
-        permsCol.setPrefWidth(480);
-
-        accountsTable.getColumns().setAll(idCol, userCol, nameCol, roleCol, permsCol);
-        accountsTable.setPrefHeight(150);
+    private VBox accountsCard() {
+        TableColumn<UserAccount, UserAccount> who = new TableColumn<>("PERSON");
+        who.setPrefWidth(220);
+        who.setCellValueFactory(c -> new ReadOnlyObjectWrapper<>(c.getValue()));
+        who.setCellFactory(c -> new TableCell<>() {
+            @Override protected void updateItem(UserAccount u, boolean empty) {
+                super.updateItem(u, empty);
+                setText(null);
+                if (empty || u == null) {
+                    setGraphic(null);
+                    return;
+                }
+                Label name = new Label(u.getFullName());
+                name.getStyleClass().add("feed-title");
+                Label user = new Label("@" + u.getUsername());
+                user.getStyleClass().add("feed-time");
+                setGraphic(new VBox(1, name, user));
+            }
+        });
+        accountsTable.getColumns().add(who);
+        accountsTable.getColumns().add(Ui.pillColumn("ROLE", 150, u -> Ui.humanize(u.getRole()), AccountsTabView::roleTone));
+        accountsTable.getColumns().add(Ui.column("CAN", 560, u -> formatPermissions(u.getPermissions())));
+        Ui.fit(accountsTable, 2);
+        accountsTable.setFixedCellSize(50);
+        accountsTable.setPrefHeight(50 * 5 + 40);
 
         TextField usernameField = new TextField();
-        usernameField.setPromptText("Username (e.g. intake_ali)");
-        usernameField.setPrefWidth(155);
-
+        usernameField.setPromptText("e.g. intake_ali");
         TextField fullNameField = new TextField();
-        fullNameField.setPromptText("Full Name");
-        fullNameField.setPrefWidth(155);
-
+        fullNameField.setPromptText("e.g. Ali Hassan");
         ComboBox<Role> roleCombo = new ComboBox<>();
         roleCombo.getItems().setAll(Role.values());
         roleCombo.setValue(Role.WAREHOUSE_STAFF);
+        roleCombo.setConverter(enumConverter());
+        CheckBox intakeCb = new CheckBox("Log requests");
+        CheckBox reviewCb = new CheckBox("Review requests");
+        CheckBox dispatchCb = new CheckBox("Run deliveries");
+        HBox limits = new HBox(14, intakeCb, reviewCb, dispatchCb);
+        limits.setAlignment(Pos.CENTER_LEFT);
 
-        CheckBox intakeCb = new CheckBox("Intake");
-        CheckBox reviewCb = new CheckBox("Review");
-        CheckBox dispatchCb = new CheckBox("Dispatch");
+        Button add = Ui.button("Add person", null, Icons.PLUS, () -> Ui.guard(() -> {
+            Set<Permission> customPerms = DefaultAuthService.buildSubRolePermissions(
+                    intakeCb.isSelected(), reviewCb.isSelected(), dispatchCb.isSelected());
+            UserAccount created = facade.registerAccount(usernameField.getText(), fullNameField.getText(),
+                    roleCombo.getValue(), customPerms);
+            usernameField.clear();
+            fullNameField.clear();
+            intakeCb.setSelected(false);
+            reviewCb.setSelected(false);
+            dispatchCb.setSelected(false);
+            refresh();
+            Toasts.success(created.getFullName() + " added", "They can now be picked from Switch user.");
+        }));
 
-        Button registerBtn = new Button("Register Account");
-        registerBtn.setOnAction(e -> {
-            try {
-                Set<Permission> customPerms = DefaultAuthService.buildSubRolePermissions(
-                        intakeCb.isSelected(), reviewCb.isSelected(), dispatchCb.isSelected());
-                facade.registerAccount(usernameField.getText(), fullNameField.getText(), roleCombo.getValue(), customPerms);
-                usernameField.clear();
-                fullNameField.clear();
-                intakeCb.setSelected(false);
-                reviewCb.setSelected(false);
-                dispatchCb.setSelected(false);
-                refresh();
-            } catch (AccessDeniedException ex) {
-                showAlert(Alert.AlertType.WARNING, "Access Denied (Protection Proxy)", ex.getMessage());
-                refresh();
-            } catch (ValidationException ex) {
-                showAlert(Alert.AlertType.ERROR, "Validation Error", ex.getMessage());
-            }
-        });
-
-        HBox formRow = new HBox(8, usernameField, fullNameField, roleCombo,
-                new Label("Sub-roles:"), intakeCb, reviewCb, dispatchCb, registerBtn);
-        formRow.setAlignment(Pos.CENTER_LEFT);
-
-        Label hint = new Label("Leave sub-role boxes unchecked to use the Role's default permissions, or check Intake/Review/Dispatch for custom sub-role permissions.");
-        hint.getStyleClass().add("muted-label");
-
-        panel.getChildren().addAll(accountsTable, formRow, hint);
-        return panel;
+        HBox form = Ui.fieldRow(Ui.field("Username", usernameField), Ui.field("Full name", fullNameField),
+                Ui.field("Role", roleCombo));
+        HBox bottom = new HBox(12, Ui.field("Only allow (optional)", limits), Ui.spacer(), add);
+        bottom.setAlignment(Pos.BOTTOM_LEFT);
+        return Ui.card("Team", "Each role comes with its own permissions. Tick boxes to give someone only part of a job.",
+                accountsTable, form, bottom);
     }
 
-    private VBox buildPartnersPanel() {
-        VBox panel = createCard("2. Partner Organizations");
+    // ------------------------------------------------------------------ permission check
 
-        TableColumn<PartnerOrganization, String> idCol = new TableColumn<>("ID");
-        idCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().id()));
-        idCol.setPrefWidth(90);
+    private VBox permissionCard() {
+        tryHint.getStyleClass().add("feed-text");
+        tryHint.setWrapText(true);
+        tryBtn.setOnAction(e -> tryProtectedAction());
+        Label q = new Label("Packing a food kit needs the “manage inventory” permission.");
+        q.getStyleClass().add("feed-title");
+        VBox text = new VBox(3, q, tryHint);
+        HBox.setHgrow(text, Priority.ALWAYS);
+        HBox row = new HBox(14, new Ui.StackPaneBadge(Ui.icon(Icons.LOCK, 16, "row-icon"), "violet"), text, tryBtn);
+        row.setAlignment(Pos.CENTER_LEFT);
 
-        TableColumn<PartnerOrganization, String> nameCol = new TableColumn<>("Partner Name");
-        nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().name()));
-        nameCol.setPrefWidth(280);
+        accessLog.setPrefHeight(170);
+        accessLog.setPlaceholder(new Label("Nothing checked yet."));
+        accessLog.setCellFactory(l -> new ListCell<>() {
+            @Override protected void updateItem(String line, boolean empty) {
+                super.updateItem(line, empty);
+                setText(null);
+                setGraphic(empty || line == null ? null : logRow(line));
+            }
+        });
+        Label logLabel = new Label("ACCESS LOG");
+        logLabel.getStyleClass().add("section-label");
+        return Ui.card("Permission check",
+                "Every protected action is checked against the current user's role before it runs, and the result is logged.",
+                row, logLabel, accessLog);
+    }
 
-        TableColumn<PartnerOrganization, String> emailCol = new TableColumn<>("Contact Email");
-        emailCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().contactEmail()));
-        emailCol.setPrefWidth(220);
+    private void tryProtectedAction() {
+        String kitId = "KIT-CHECK-" + (++demoCounter);
+        try {
+            facade.assemblePresetKit(kitId, "FAMILY_FOOD");
+            Toasts.success("Allowed", facade.getCurrentUser().getFullName() + " can manage inventory, so the kit was packed.");
+        } catch (AccessDeniedException ex) {
+            Toasts.warning("Blocked", Ui.friendly(ex));
+        } catch (RuntimeException ex) {
+            Toasts.error("That didn't work", Ui.friendly(ex));
+        }
+        refresh();
+    }
 
-        TableColumn<PartnerOrganization, String> formatCol = new TableColumn<>("Format");
-        formatCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().preferredFormat()));
-        formatCol.setPrefWidth(80);
+    private static HBox logRow(String line) {
+        Matcher m = LOG_LINE.matcher(line);
+        if (!m.matches()) {
+            return new HBox(new Label(line));
+        }
+        boolean allowed = m.group(2).equals("ALLOWED");
+        Label time = new Label(m.group(1));
+        time.getStyleClass().add("feed-time");
+        time.setMinWidth(40);
+        Label action = new Label(words(m.group(3)));
+        action.getStyleClass().add("feed-title");
+        Label detail = new Label(friendlyDetail(m.group(4)));
+        detail.getStyleClass().add("feed-text");
+        HBox row = new HBox(10, time, Ui.pill(allowed ? "Allowed" : "Blocked", allowed ? "green" : "red"), action, detail);
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
 
-        TableColumn<PartnerOrganization, String> verifiedCol = new TableColumn<>("Verified");
-        verifiedCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().verified() ? "Verified" : "Unverified"));
-        verifiedCol.setPrefWidth(100);
+    private static final Pattern LACKS = Pattern.compile("User '([^']+)' \\(([A-Z_]+)\\) lacks permission ([A-Z_]+)");
+    private static final Pattern BY = Pattern.compile("by (\\S+) \\(([A-Z_]+)\\)");
 
-        partnersTable.getColumns().setAll(idCol, nameCol, emailCol, formatCol, verifiedCol);
-        partnersTable.setPrefHeight(140);
+    /** "assemblePresetKit" -> "Assemble preset kit". */
+    private static String words(String camel) {
+        String w = camel.replaceAll("([a-z])([A-Z])", "$1 $2").toLowerCase();
+        return w.isEmpty() ? w : Character.toUpperCase(w.charAt(0)) + w.substring(1);
+    }
+
+    private static String friendlyDetail(String raw) {
+        Matcher lacks = LACKS.matcher(raw);
+        if (lacks.find()) {
+            return "@" + lacks.group(1) + " · " + Ui.humanize(lacks.group(2)).toLowerCase()
+                    + " · needs \u201c" + Ui.humanize(lacks.group(3)).toLowerCase() + "\u201d";
+        }
+        Matcher by = BY.matcher(raw);
+        if (by.find()) {
+            return "@" + by.group(1) + " · " + Ui.humanize(by.group(2)).toLowerCase();
+        }
+        return raw.replaceFirst("^:?\\s*", "");
+    }
+
+    // ------------------------------------------------------------------ partners
+
+    private VBox partnersCard() {
+        partnersTable.getColumns().add(Ui.column("ORGANISATION", 230, PartnerOrganization::name));
+        partnersTable.getColumns().add(Ui.column("SENDS FILES AS", 110, PartnerOrganization::preferredFormat));
+        partnersTable.getColumns().add(Ui.pillColumn("STATUS", 110, p -> p.verified() ? "Verified" : "Not verified",
+                s -> s.equals("Verified") ? "green" : "amber"));
+        Ui.fit(partnersTable, 0);
+        partnersTable.setFixedCellSize(42);
+        partnersTable.setPrefHeight(42 * 5 + 40);
 
         TextField idField = new TextField();
-        idField.setPromptText("ID (e.g. PART-04)");
-        idField.setPrefWidth(110);
-
+        idField.setPromptText("e.g. PART-04");
         TextField nameField = new TextField();
-        nameField.setPromptText("Organization Name");
-        nameField.setPrefWidth(190);
-
+        nameField.setPromptText("Organisation name");
         TextField emailField = new TextField();
-        emailField.setPromptText("Email (ops@org.example)");
-        emailField.setPrefWidth(180);
-
+        emailField.setPromptText("ops@org.example");
         ComboBox<String> formatCombo = new ComboBox<>();
         formatCombo.getItems().setAll("CSV", "JSON", "PIPE");
         formatCombo.setValue("CSV");
-
         CheckBox verifiedCb = new CheckBox("Verified");
         verifiedCb.setSelected(true);
 
-        Button registerBtn = new Button("Register Partner");
-        registerBtn.setOnAction(e -> {
-            try {
-                facade.registerPartner(idField.getText(), nameField.getText(),
-                        emailField.getText(), formatCombo.getValue(), verifiedCb.isSelected());
-                idField.clear();
-                nameField.clear();
-                emailField.clear();
-                refresh();
-            } catch (AccessDeniedException ex) {
-                showAlert(Alert.AlertType.WARNING, "Access Denied (Protection Proxy)", ex.getMessage());
-                refresh();
-            } catch (ValidationException ex) {
-                showAlert(Alert.AlertType.ERROR, "Validation Error", ex.getMessage());
-            }
-        });
-
-        Button toggleVerifiedBtn = new Button("Toggle Verified");
-        toggleVerifiedBtn.getStyleClass().add("secondary-btn");
-        toggleVerifiedBtn.setOnAction(e -> {
+        Button add = Ui.button("Add partner", null, Icons.PLUS, () -> Ui.guard(() -> {
+            PartnerOrganization p = facade.registerPartner(idField.getText(), nameField.getText(),
+                    emailField.getText(), formatCombo.getValue(), verifiedCb.isSelected());
+            idField.clear();
+            nameField.clear();
+            emailField.clear();
+            refresh();
+            Toasts.success(p.name() + " added", "They can now send requests.");
+        }));
+        Button toggle = Ui.button("Change verification", "secondary", () -> Ui.guard(() -> {
             PartnerOrganization selected = partnersTable.getSelectionModel().getSelectedItem();
             if (selected == null) {
-                showAlert(Alert.AlertType.INFORMATION, "Select Partner", "Select a partner row first.");
+                Toasts.info("Select a partner", "Click a partner in the table first.");
                 return;
             }
-            try {
-                facade.setPartnerVerified(selected.id(), !selected.verified());
-                refresh();
-            } catch (AccessDeniedException ex) {
-                showAlert(Alert.AlertType.WARNING, "Access Denied (Protection Proxy)", ex.getMessage());
-                refresh();
-            } catch (ValidationException ex) {
-                showAlert(Alert.AlertType.ERROR, "Validation Error", ex.getMessage());
-            }
-        });
+            facade.setPartnerVerified(selected.id(), !selected.verified());
+            refresh();
+            Toasts.success(selected.name(), selected.verified() ? "Marked as not verified." : "Marked as verified.");
+        }));
 
-        HBox formRow = new HBox(8, idField, nameField, emailField, formatCombo, verifiedCb, registerBtn, toggleVerifiedBtn);
-        formRow.setAlignment(Pos.CENTER_LEFT);
-
-        panel.getChildren().addAll(partnersTable, formRow);
-        return panel;
+        HBox actions = new HBox(8, verifiedCb, Ui.spacer(), toggle, add);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        return Ui.card("Partner organisations", "Community groups that request aid on behalf of families.",
+                partnersTable,
+                Ui.fieldRow(Ui.field("ID", idField), Ui.field("Name", nameField)),
+                Ui.fieldRow(Ui.field("Email", emailField), Ui.field("Sends files as", formatCombo)),
+                actions);
     }
 
-    private VBox buildVolunteersPanel() {
-        VBox panel = createCard("3. Volunteer Roster");
+    // ------------------------------------------------------------------ volunteers
 
-        TableColumn<VolunteerProfile, String> idCol = new TableColumn<>("ID");
-        idCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getId()));
-        idCol.setPrefWidth(80);
-
-        TableColumn<VolunteerProfile, String> nameCol = new TableColumn<>("Full Name");
-        nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getFullName()));
-        nameCol.setPrefWidth(150);
-
-        TableColumn<VolunteerProfile, String> phoneCol = new TableColumn<>("Phone");
-        phoneCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getPhone()));
-        phoneCol.setPrefWidth(145);
-
-        TableColumn<VolunteerProfile, String> windowCol = new TableColumn<>("Availability Window");
-        windowCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getAvailabilityWindow()));
-        windowCol.setPrefWidth(180);
-
-        TableColumn<VolunteerProfile, String> zoneCol = new TableColumn<>("Zone");
-        zoneCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().getAssignedZone()));
-        zoneCol.setPrefWidth(120);
-
-        TableColumn<VolunteerProfile, String> statusCol = new TableColumn<>("Status");
-        statusCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().isAvailable() ? "Available" : "Busy"));
-        statusCol.setPrefWidth(95);
-
-        volunteersTable.getColumns().setAll(idCol, nameCol, phoneCol, windowCol, zoneCol, statusCol);
-        volunteersTable.setPrefHeight(140);
+    private VBox volunteersCard() {
+        volunteersTable.getColumns().add(Ui.column("NAME", 150, VolunteerProfile::getFullName));
+        volunteersTable.getColumns().add(Ui.column("ZONE", 110, v -> Ui.orDash(v.getAssignedZone())));
+        volunteersTable.getColumns().add(Ui.column("WHEN", 120, v -> Ui.orDash(v.getAvailabilityWindow())));
+        volunteersTable.getColumns().add(Ui.pillColumn("STATUS", 95, v -> v.isAvailable() ? "Available" : "Busy",
+                s -> s.equals("Available") ? "green" : "slate"));
+        Ui.fit(volunteersTable, 0);
+        volunteersTable.setFixedCellSize(42);
+        volunteersTable.setPrefHeight(42 * 5 + 40);
 
         TextField idField = new TextField();
-        idField.setPromptText("ID (VOL-04)");
-        idField.setPrefWidth(95);
-
+        idField.setPromptText("e.g. VOL-04");
         TextField nameField = new TextField();
-        nameField.setPromptText("Full Name");
-        nameField.setPrefWidth(135);
-
+        nameField.setPromptText("Full name");
         TextField phoneField = new TextField();
         phoneField.setPromptText("Phone");
-        phoneField.setPrefWidth(130);
-
         TextField windowField = new TextField();
-        windowField.setPromptText("Window (Daily 9-5)");
-        windowField.setPrefWidth(145);
-
+        windowField.setPromptText("e.g. Daily 9-5");
         TextField zoneField = new TextField();
-        zoneField.setPromptText("Zone (East Zone)");
-        zoneField.setPrefWidth(125);
+        zoneField.setPromptText("e.g. East Zone");
 
-        Button registerBtn = new Button("Register Volunteer");
-        registerBtn.setOnAction(e -> {
-            try {
-                facade.registerVolunteer(idField.getText(), nameField.getText(),
-                        phoneField.getText(), windowField.getText(), zoneField.getText());
-                idField.clear();
-                nameField.clear();
-                phoneField.clear();
-                windowField.clear();
-                zoneField.clear();
-                refresh();
-            } catch (AccessDeniedException ex) {
-                showAlert(Alert.AlertType.WARNING, "Access Denied (Protection Proxy)", ex.getMessage());
-                refresh();
-            } catch (ValidationException ex) {
-                showAlert(Alert.AlertType.ERROR, "Validation Error", ex.getMessage());
-            }
-        });
-
-        Button toggleAvailBtn = new Button("Toggle Available / Busy");
-        toggleAvailBtn.getStyleClass().add("secondary-btn");
-        toggleAvailBtn.setOnAction(e -> {
-            VolunteerProfile selected = volunteersTable.getSelectionModel().getSelectedItem();
-            if (selected == null) {
-                showAlert(Alert.AlertType.INFORMATION, "Select Volunteer", "Select a volunteer row first.");
-                return;
-            }
-            try {
-                facade.updateVolunteerAvailability(selected.getId(), !selected.isAvailable());
-                refresh();
-            } catch (AccessDeniedException ex) {
-                showAlert(Alert.AlertType.WARNING, "Access Denied (Protection Proxy)", ex.getMessage());
-                refresh();
-            } catch (ValidationException ex) {
-                showAlert(Alert.AlertType.ERROR, "Validation Error", ex.getMessage());
-            }
-        });
-
-        TextField newZoneField = new TextField();
-        newZoneField.setPromptText("New Zone");
-        newZoneField.setPrefWidth(130);
-
-        Button updateZoneBtn = new Button("Update Zone");
-        updateZoneBtn.getStyleClass().add("secondary-btn");
-        updateZoneBtn.setOnAction(e -> {
-            VolunteerProfile selected = volunteersTable.getSelectionModel().getSelectedItem();
-            if (selected == null) {
-                showAlert(Alert.AlertType.INFORMATION, "Select Volunteer", "Select a volunteer row first.");
-                return;
-            }
-            try {
-                facade.updateVolunteerZone(selected.getId(), newZoneField.getText());
-                newZoneField.clear();
-                refresh();
-            } catch (AccessDeniedException ex) {
-                showAlert(Alert.AlertType.WARNING, "Access Denied (Protection Proxy)", ex.getMessage());
-                refresh();
-            } catch (ValidationException ex) {
-                showAlert(Alert.AlertType.ERROR, "Validation Error", ex.getMessage());
-            }
-        });
-
-        HBox registerRow = new HBox(8, idField, nameField, phoneField, windowField, zoneField, registerBtn);
-        registerRow.setAlignment(Pos.CENTER_LEFT);
-
-        HBox actionRow = new HBox(8, toggleAvailBtn, newZoneField, updateZoneBtn);
-        actionRow.setAlignment(Pos.CENTER_LEFT);
-
-        panel.getChildren().addAll(volunteersTable, registerRow, actionRow);
-        return panel;
-    }
-
-    private VBox buildProxyDemoPanel() {
-        VBox panel = createCard("4. Protection Proxy Live Demo & Security Audit Log");
-
-        Button testRestrictedBtn = new Button("Test Restricted Action (MANAGE_INVENTORY)");
-        testRestrictedBtn.getStyleClass().add("warning-btn");
-        testRestrictedBtn.setOnAction(e -> {
-            String kitId = "KIT-PROXY-DEMO-" + (++proxyDemoCounter);
-            try {
-                facade.assemblePresetKit(kitId, "FAMILY_FOOD");
-                showAlert(Alert.AlertType.INFORMATION, "Action Allowed by Protection Proxy",
-                        "User '" + facade.getCurrentUser().getUsername()
-                                + "' has MANAGE_INVENTORY permission. Assembled preset kit " + kitId + ".");
-            } catch (AccessDeniedException ex) {
-                showAlert(Alert.AlertType.WARNING, "Blocked by Protection Proxy", ex.getMessage());
-            } catch (RuntimeException ex) {
-                showAlert(Alert.AlertType.ERROR, "Operation Error", ex.getMessage());
+        Button add = Ui.button("Add volunteer", null, Icons.PLUS, () -> Ui.guard(() -> {
+            VolunteerProfile v = facade.registerVolunteer(idField.getText(), nameField.getText(),
+                    phoneField.getText(), windowField.getText(), zoneField.getText());
+            for (TextField f : List.of(idField, nameField, phoneField, windowField, zoneField)) {
+                f.clear();
             }
             refresh();
-        });
+            Toasts.success(v.getFullName() + " added", "They can now be assigned to deliveries.");
+        }));
+        Button toggle = Ui.button("Available / busy", "secondary", () -> Ui.guard(() -> {
+            VolunteerProfile selected = selectedVolunteer();
+            if (selected == null) return;
+            facade.updateVolunteerAvailability(selected.getId(), !selected.isAvailable());
+            refresh();
+            Toasts.success(selected.getFullName(), selected.isAvailable() ? "Now marked as busy." : "Now marked as available.");
+        }));
+        Button move = Ui.button("Move to zone", "secondary", () -> Ui.guard(() -> {
+            VolunteerProfile selected = selectedVolunteer();
+            if (selected == null) return;
+            Ui.ask("Move " + selected.getFullName(), "Which zone should they cover?", "e.g. North Zone", "Move")
+                    .ifPresent(zone -> Ui.guard(() -> {
+                        facade.updateVolunteerZone(selected.getId(), zone);
+                        refresh();
+                        Toasts.success(selected.getFullName(), "Now covering " + zone + ".");
+                    }));
+        }));
 
-        Button refreshLogBtn = new Button("Refresh Audit Log");
-        refreshLogBtn.getStyleClass().add("secondary-btn");
-        refreshLogBtn.setOnAction(e -> refresh());
-
-        Label demoHint = new Label("Switch to Donor or Volunteer in the top bar and click Test Restricted Action to see RoleAccessControlProxy block it.");
-        demoHint.getStyleClass().add("muted-label");
-
-        HBox controls = new HBox(10, testRestrictedBtn, refreshLogBtn);
-        controls.setAlignment(Pos.CENTER_LEFT);
-
-        auditLogList.setPrefHeight(160);
-
-        panel.getChildren().addAll(controls, demoHint, auditLogList);
-        return panel;
+        HBox actions = new HBox(8, toggle, move, Ui.spacer(), add);
+        actions.setAlignment(Pos.CENTER_LEFT);
+        return Ui.card("Volunteers", "People who pick up and deliver aid.",
+                volunteersTable,
+                Ui.fieldRow(Ui.field("ID", idField), Ui.field("Name", nameField), Ui.field("Phone", phoneField)),
+                Ui.fieldRow(Ui.field("Available", windowField), Ui.field("Zone", zoneField)),
+                actions);
     }
+
+    private VolunteerProfile selectedVolunteer() {
+        VolunteerProfile v = volunteersTable.getSelectionModel().getSelectedItem();
+        if (v == null) {
+            Toasts.info("Select a volunteer", "Click a volunteer in the table first.");
+        }
+        return v;
+    }
+
+    // ------------------------------------------------------------------ refresh
 
     public void refresh() {
         UserAccount current = facade.getCurrentUser();
         if (current != null) {
-            activeUserSummary.setText("Active User: " + current.getFullName() + " (" + current.getUsername()
-                    + " | " + current.getRole() + ")  —  Permissions: " + formatPermissions(current.getPermissions()));
+            String first = current.getFullName().split("\\s+")[0];
+            tryBtn.setText("Try as " + first);
+            boolean can = current.hasPermission(Permission.MANAGE_INVENTORY);
+            tryHint.setText("You're working as " + current.getFullName() + " (" + Ui.humanize(current.getRole()).toLowerCase() + "). "
+                    + (can ? "This role is allowed. Switch user at the bottom-left to see a volunteer or donor get blocked."
+                           : "This role isn't allowed, so the system should block it."));
         }
-
         accountsTable.getItems().setAll(facade.listAccounts());
         partnersTable.getItems().setAll(facade.listPartners());
         volunteersTable.getItems().setAll(facade.listVolunteers());
 
         List<String> logs = facade.getAccessAuditLog();
-        auditLogList.getItems().setAll(logs);
+        accessLog.getItems().setAll(logs);
         if (!logs.isEmpty()) {
-            auditLogList.scrollTo(logs.size() - 1);
+            accessLog.scrollTo(logs.size() - 1);
         }
     }
 
-    private VBox createCard(String titleText) {
-        VBox card = new VBox(8);
-        card.getStyleClass().add("section-card");
-        Label title = new Label(titleText);
-        title.getStyleClass().add("section-title");
-        card.getChildren().add(title);
-        return card;
-    }
-
-    private String formatPermissions(Set<Permission> permissions) {
+    private static String formatPermissions(Set<Permission> permissions) {
         return permissions.stream()
-                .map(Enum::name)
+                .map(p -> Ui.humanize(p).toLowerCase())
                 .sorted()
-                .collect(Collectors.joining(", "));
+                .collect(Collectors.joining(" · "));
     }
 
-    private void showAlert(Alert.AlertType type, String title, String message) {
-        Alert alert = new Alert(type);
-        alert.setTitle(title);
-        alert.setHeaderText(null);
-        alert.setContentText(message);
-        alert.showAndWait();
+    private static String roleTone(String role) {
+        return switch (role) {
+            case "Coordinator" -> "teal";
+            case "Warehouse staff" -> "blue";
+            case "Volunteer" -> "violet";
+            case "Donor" -> "amber";
+            default -> "slate";
+        };
+    }
+
+    private static <E extends Enum<E>> StringConverter<E> enumConverter() {
+        return new StringConverter<>() {
+            @Override public String toString(E e) {
+                return e == null ? "" : Ui.humanize(e);
+            }
+            @Override public E fromString(String s) {
+                return null;
+            }
+        };
     }
 }

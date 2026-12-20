@@ -11,7 +11,7 @@ Modules M1–M6 never import concrete classes from one another. All cross-module
 
 ```mermaid
 flowchart TD
-    UI["JavaFX UI Layer (MainApp + 6 Isolated Tabs)"] --> Facade["ReliefCoordinatorFacade (Facade)"]
+    UI["JavaFX UI Layer (AppShell + 7 screens)"] --> Facade["ReliefCoordinatorFacade (Facade)"]
     Facade --> Proxy["RoleAccessControlProxy (Protection Proxy)"]
     Facade --> M1["M1: com.relief.auth (Proxy + Facade | Tab 1)"]
     Facade --> M2["M2: com.relief.inventory (Composite + Builder | Tab 2)"]
